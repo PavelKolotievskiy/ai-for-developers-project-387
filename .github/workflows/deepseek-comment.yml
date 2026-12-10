@@ -1,0 +1,114 @@
+name: Агент DeepSeek в комментариях
+
+# Вызов из комментариев к issue и PR: комментарий, начинающийся с `/deepseek`,
+# уходит в DeepSeek Chat Completions, ответ публикуется комментарием от github-actions[bot].
+#
+#   /deepseek почему в conftest.py фикстура schema синхронная?
+#
+# Команда работает только для владельца репозитория и не реагирует на комментарии
+# ботов (иначе агент отвечал бы сам себе). Review-комментарии в коде секреты не
+# получают, если PR из форка: тогда ответ не получится.
+on:
+  issue_comment:
+    types:
+      - created
+  pull_request_review_comment:
+    types:
+      - created
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: deepseek-comment-${{ github.event.comment.id }}
+  cancel-in-progress: false
+
+jobs:
+  deepseek:
+    if: |
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.user.type != 'Bot' &&
+      startsWith(github.event.comment.body, '/deepseek')
+    name: Ответ DeepSeek по команде /deepseek
+    runs-on: ubuntu-latest
+    env:
+      DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      DEEPSEEK_BASE_URL: https://api.deepseek.com
+      DEEPSEEK_MODEL: deepseek-flash
+      COMMENT_BODY: ${{ github.event.comment.body }}
+      COMMENT_URL: ${{ github.event.comment.html_url }}
+      # номер issue или PR: у review-комментария issue.number отсутствует
+      ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+    steps:
+      - name: Спросить DeepSeek
+        id: ask
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          body = os.environ["COMMENT_BODY"].split("/deepseek", 1)[-1].strip()
+          if not body:
+              print("::error::после /deepseek пусто — нужен вопрос или задача")
+              raise SystemExit(1)
+
+          payload = {
+              "model": os.environ["DEEPSEEK_MODEL"],
+              "max_tokens": 2000,
+              "messages": [
+                  {
+                      "role": "system",
+                      "content": (
+                          "Ты — coding-агент в GitHub-репозитории "
+                          + os.environ["GITHUB_REPOSITORY"]
+                          + " (Python, FastAPI, SQLAlchemy, Alembic, mise). Отвечай по-русски, "
+                          "коротко и по делу, в markdown. Код помечай языком."
+                      ),
+                  },
+                  {"role": "user", "content": body},
+              ],
+          }
+
+          request = urllib.request.Request(
+              os.environ["DEEPSEEK_BASE_URL"] + "/v1/chat/completions",
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"],
+              },
+          )
+
+          try:
+              with urllib.request.urlopen(request, timeout=180) as response:
+                  data = json.load(response)
+          except urllib.error.HTTPError as error:
+              print("::error::DeepSeek HTTP " + str(error.code) + ": " + error.read().decode("utf-8")[:500])
+              raise SystemExit(1)
+
+          answer = data["choices"][0]["message"]["content"].strip()
+          print("токены:", data.get("usage"))
+
+          with open("answer.md", "w", encoding="utf-8") as handle:
+              handle.write(answer)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("asked=true\n")
+          PY
+
+      - name: Опубликовать ответ
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s answer.md ]; then
+            body=$(cat answer.md)
+          else
+            body="**/deepseek**: агент не ответил. Прогон: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          fi
+          body="> по команде из [$COMMENT_URL]($COMMENT_URL)
+
+$body"
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}/comments" -f body="$body"
