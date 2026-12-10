@@ -181,8 +181,10 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
 1. Задача заводится в GitHub Issues этого репозитория (`PavelKolotievskiy/ai-for-developers-project-387`):
    `gh issue create`, чтение — `gh issue view <n>`; правила работы с трекером — в
    `docs/agents/issue-tracker.md`. Тикеты проекта 386 только читаются, новые создаются здесь.
-2. Тикет получает один из пяти лейблов: `needs-triage`, `needs-info`, `ready-for-agent`,
-   `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`).
+2. Новый тикет автоматически получает `needs-triage` (`.github/workflows/triage.yml`); дальше
+   тикет несёт один из пяти лейблов: `needs-triage`, `needs-info`, `ready-for-agent`,
+   `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`). Уже размеченные тикеты
+   автотриаж пропускает.
 3. Коммиты — Conventional Commits с русским текстом и ссылкой на тикет: `Closes #N` у
    закрывающего, `Refs #N` у частичного.
 4. Перед коммитом идёт `mise run check` (тот же прогон в хуке `hooks/pre-commit` и в CI):
@@ -196,6 +198,20 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
    «не вижу текста issue» (#7); файлов репозитория у агента нет, код он не читает. Команда
    работает только для владельца репозитория и не отвечает на
    комментарии ботов; у review-комментариев из форка секреты недоступны, поэтому ответа не будет.
+
+### Автотриаж
+
+Новые обращения размечает workflow `.github/workflows/triage.yml`: на события `issues`
+(`opened`, `reopened`) тикет получает `needs-triage`. Тикет с любым из пяти канонических
+лейблов (`docs/agents/triage-labels.md`) workflow пропускает — в логе «автотриаж пропускает».
+Обращения ботов и PR не триажатся: для GitHub PR — не issues (`docs/agents/issue-tracker.md`,
+«Pull requests as a triage surface»).
+
+Права минимальные: `GITHUB_TOKEN` только `issues: write`; checkout, секреты и сторонние actions
+не используются. Workflow только добавляет `needs-triage` — не комментирует, не закрывает и не
+меняет тело тикета, поэтому идемпотентен; `timeout-minutes: 5`, конкурентность по номеру issue.
+Лейбл создаётся при первом прогоне, если его ещё нет, а для события `issues` GitHub берёт
+workflow из ветки по умолчанию (`main`).
 
 ## Проверки
 
@@ -389,7 +405,8 @@ tests/                 # тесты логики, сервиса и сквозн
 mise.toml              # версия Python, .venv и задачи проекта
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
 .github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета,
-                       # deepseek-comment.yml — ответ агента DeepSeek на /deepseek в комментариях
+                       # deepseek-comment.yml — ответ агента DeepSeek на /deepseek в комментариях,
+                       # triage.yml — автотриаж новых обращений
 scripts/release.py           # релиз одной командой: версия, CHANGELOG, тег, GitHub Release
 Makefile               # те же команды без mise
 Dockerfile             # Docker-образ приложения: этап deps + этап runtime (python:3.13-slim)
