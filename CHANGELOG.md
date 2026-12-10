@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.2...v0.2.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **mise:** закрепить watchexec 2.8.0 вместо latest ([e67c2b6](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/e67c2b66bad1adcdf7f3b3a8cece357466556484)), closes [#9](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/9)
+
 ## [0.2.2](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.1...v0.2.2) (2026-12-10)
 
 
