@@ -9,8 +9,9 @@
 [tools]
 # Одна и та же версия Python локально и в CI
 python = "3.13"
-# нужна задаче `mise run watch`
-watchexec = "latest"
+# нужна задаче `mise run watch`; `latest` сейчас резолвится в 2.9.0 без бинарников
+# в Release, и `mise install` в CI падает — версия закреплена (#9)
+watchexec = "2.8.0"
 
 [env]
 # mise создаёт .venv на выбранном Python и активирует его для задач
