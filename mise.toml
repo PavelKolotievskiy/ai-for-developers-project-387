@@ -18,7 +18,7 @@ _.python.venv = { path = ".venv", create = true }
 
 [tasks.setup]
 description = "Установить зависимости проекта и dev-инструменты в .venv"
-run = "python -m pip install -e '.[dev]'"
+run = "python -m pip install -e \".[dev]\""
 
 [tasks.hooks]
 description = "Включить git-хуки из каталога hooks/ (однократно после clone)"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import os
 import re
 import socket
@@ -501,3 +502,16 @@ def book_first_slot(seeded_formats: dict[str, str]) -> Callable[..., dict[str, s
         }
 
     return book
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    """Без extra `e2e` браузерные модули пропускаются на импорте, и pytest отдаёт
+    NO_TESTS_COLLECTED (5) — из-за этого `mise run e2e` и `mise run check` падали,
+    хотя по AGENTS.md фаза Playwright без браузера должна пропускаться. Меняем 5 на 0
+    только если playwright не установлен: настоящие падения и «нечего запускать» при
+    установленном extra остаются ошибкой.
+    """
+    if exitstatus != pytest.ExitCode.NO_TESTS_COLLECTED:
+        return
+    if importlib.util.find_spec("playwright") is None:
+        session.exitstatus = int(pytest.ExitCode.OK)
