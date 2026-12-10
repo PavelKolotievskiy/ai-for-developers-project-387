@@ -102,6 +102,8 @@ jobs:
           if [ -z "$answer" ]; then
             answer="агент не ответил — подробности в логе прогона: $RUN_URL"
           fi
-          quote=$(printf '> по команде из [%s](%s)\n\n' "$COMMENT_URL" "$COMMENT_URL")
-          body="$quote$answer"
+          # printf в $(...) теряет переводы строк на выходе, поэтому перевод
+          # строки подставляется отдельно: цитата, пустая строка, ответ
+          quote=$(printf '> по команде из [%s](%s)' "$COMMENT_URL" "$COMMENT_URL")
+          body="$quote"$'\n\n'"$answer"
           gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}/comments" -f body="$body"
