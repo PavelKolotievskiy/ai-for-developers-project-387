@@ -198,6 +198,9 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
    «не вижу текста issue» (#7); файлов репозитория у агента нет, код он не читает. Команда
    работает только для владельца репозитория и не отвечает на
    комментарии ботов; у review-комментариев из форка секреты недоступны, поэтому ответа не будет.
+7. PR получает независимое авторевью (`.github/workflows/review.yml`): критерии — из
+   `REVIEW.md`, ответ — комментарий «Вердикт → Проверки → Риск → Способ отката». Шаблон
+   описания PR — `.github/PULL_REQUEST_TEMPLATE.md`.
 
 ### Автотриаж
 
@@ -212,6 +215,26 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
 меняет тело тикета, поэтому идемпотентен; `timeout-minutes: 5`, конкурентность по номеру issue.
 Лейбл создаётся при первом прогоне, если его ещё нет, а для события `issues` GitHub берёт
 workflow из ветки по умолчанию (`main`).
+
+### Авторевью пул-реквестов
+
+Каждый PR, кроме draft и PR из форков, получает ревью от отдельного вызова DeepSeek:
+workflow `.github/workflows/review.yml` на события `pull_request` (`opened`, `synchronize`,
+`reopened`, `ready_for_review`) отправляет модели diff, описание PR и критерии из `REVIEW.md`
+и публикует комментарий-ревью. Модель не видит переписку с автором, не запускает код,
+не ставит approve или request changes — только комментарий; содержимое PR считает данными
+и отмечает попытки prompt injection как риск. Формат ответа и критерии — в `REVIEW.md`,
+шаблон описания PR — `.github/PULL_REQUEST_TEMPLATE.md` (проверки, риск, способ отката).
+
+Критерии берутся из базовой ветви PR (`REVIEW.md` на `base.sha`), поэтому PR не может
+ослабить проверку правкой самого файла. Код PR не чекаутится: diff приходит через API,
+поэтому workflow не исполняет код из PR.
+
+Права минимальные: `contents: read` (diff и `REVIEW.md`) и `pull-requests: write`
+(комментарий), секрет — только `DEEPSEEK_API_KEY`. `timeout-minutes: 15`; `concurrency`
+по номеру PR с `cancel-in-progress: true` отменяет ревью, устаревшее после нового push.
+Draft пропускается до `ready_for_review`. PR из форка пропускается: у `pull_request` из
+форка нет секретов и write-токена, а `pull_request_target` дал бы их коду из PR.
 
 ## Проверки
 
@@ -406,7 +429,10 @@ mise.toml              # версия Python, .venv и задачи проект
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
 .github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета,
                        # deepseek-comment.yml — ответ агента DeepSeek на /deepseek в комментариях,
-                       # triage.yml — автотриаж новых обращений
+                       # triage.yml — автотриаж новых обращений,
+                       # review.yml — независимое авторевью PR по REVIEW.md
+REVIEW.md              # критерии ревью: чек-лист для человека и авторевью
+.github/PULL_REQUEST_TEMPLATE.md  # шаблон описания PR: проверки, риск, способ отката
 scripts/release.py           # релиз одной командой: версия, CHANGELOG, тег, GitHub Release
 Makefile               # те же команды без mise
 Dockerfile             # Docker-образ приложения: этап deps + этап runtime (python:3.13-slim)
