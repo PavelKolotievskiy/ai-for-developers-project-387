@@ -1,0 +1,60 @@
+name: Проверка DeepSeek API
+
+# Ручной запуск: gh workflow run deepseek-check.yml --ref main
+# Проверка, что секрет репозитория DEEPSEEK_API_KEY работает: список моделей +
+# один минимальный chat completion. Ключ в лог не попадает.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deepseek:
+    name: Список моделей и один запрос
+    runs-on: ubuntu-latest
+    env:
+      DEEPSEEK_API_KEY: *** secrets.DEEPSEEK_API_KEY }}
+      DEEPSEEK_BASE_URL: https://api.deepseek.com
+    steps:
+      - name: Проверить, что секрет задан
+        run: |
+          if [ -z "$DEEPSEEK_API_KEY" ]; then
+            echo "::error::DEEPSEEK_API_KEY не задан в Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+          echo "секрет получен, длина ${#DEEPSEEK_API_KEY}"
+
+      - name: GET /v1/models
+        run: |
+          code=$(curl -sS -o models.json -w '%{http_code}' \
+            -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
+            "$DEEPSEEK_BASE_URL/v1/models")
+          echo "HTTP $code"
+          if [ "$code" != "200" ]; then
+            echo "::error::DeepSeek отклонил запрос (HTTP $code)"
+            exit 1
+          fi
+          # только имена моделей и тип — никаких секретов
+          python3 -c "import json;print('\n'.join(sorted(m['id'] for m in json.load(open('models.json'))['data'])))"
+
+      - name: POST /v1/chat/completions
+        run: |
+          code=$(curl -sS -o reply.json -w '%{http_code}' \
+            -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
+            -H 'Content-Type: application/json' \
+            -d '{"model":"deepseek-flash","max_tokens":16,"messages":[{"role":"user","content":"Ответь одним словом: OK"}]}' \
+            "$DEEPSEEK_BASE_URL/v1/chat/completions")
+          echo "HTTP $code"
+          if [ "$code" != "200" ]; then
+            python3 -c "import json;print(json.load(open('reply.json')))" || cat reply.json
+            echo "::error::DeepSeek отклонил chat completion (HTTP $code)"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          r = json.load(open('reply.json'))
+          print("модель:", r.get("model"))
+          print("ответ:", r["choices"][0]["message"]["content"].strip())
+          print("токены:", r.get("usage"))
+          PY
