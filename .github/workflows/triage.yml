@@ -1,0 +1,60 @@
+name: Автотриаж новых обращений
+
+# Новое обращение получает needs-triage — «мейнтейнер должен оценить». Повторный
+# триаж не нужен: если у тикета уже есть любой из пяти канонических лейблов
+# (docs/agents/triage-labels.md), прогон завершается без изменений. PR сюда не
+# попадают: для GitHub они не issues, и «PRs as a request surface: no»
+# (docs/agents/issue-tracker.md) — поэтому проверка на PR оставлена явной.
+#
+# Права минимальные: GITHUB_TOKEN только читает и размечает issues. Checkout,
+# секреты, сторонние actions и содержимое репозитория джобе не нужны.
+on:
+  issues:
+    types:
+      - opened
+      - reopened
+
+permissions:
+  issues: write
+
+concurrency:
+  group: triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    name: needs-triage для нового обращения
+    if: >-
+      github.event.issue.user.type != 'Bot' &&
+      github.event.issue.pull_request == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - name: Поставить needs-triage, если тикет ещё не размечен
+        run: |
+          set -euo pipefail
+
+          canonical="needs-triage needs-info ready-for-agent ready-for-human wontfix"
+          labels="$(gh issue view "$ISSUE" --repo "$REPO" --json labels --jq '.labels[].name')"
+
+          for label in $canonical; do
+            if printf '%s\n' "$labels" | grep -qx "$label"; then
+              echo "Тикет #$ISSUE уже размечен лейблом «$label» — автотриаж пропускает."
+              exit 0
+            fi
+          done
+
+          # needs-triage в репозитории может ещё не быть: создаём его один раз,
+          # чтобы первый же прогон не упал на «label not found».
+          if ! gh label list --repo "$REPO" --limit 100 --json name --jq '.[].name' \
+              | grep -qx needs-triage; then
+            gh label create needs-triage --repo "$REPO" --color fbca04 \
+              --description "Мейнтейнер должен оценить обращение"
+          fi
+
+          gh issue edit "$ISSUE" --repo "$REPO" --add-label needs-triage
+          echo "Тикет #$ISSUE помечен needs-triage."
