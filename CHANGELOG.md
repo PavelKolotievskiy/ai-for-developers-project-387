@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.1](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.0...v0.2.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ci:** исправить подстановку секрета в deepseek-check.yml ([6ad7643](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/6ad76432ecb044a5da1f36e54b92cdecc548e47b))
+* **ci:** перенос строки после цитаты в ответе deepseek-comment.yml ([0d9f407](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/0d9f4075da9ff55315029d29f86460e2cb5ed794))
+* **ci:** починить YAML deepseek-comment.yml (block scalar с многострочной строкой) ([e7cd993](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/e7cd9936c67b3c58f092191d6f972cc280105fe3))
+
 ## [0.2.0](https://github.com/PavelKolotievskiy/ai-for-developers-project-386/compare/v0.1.1...v0.2.0) (2026-12-08)
 
 
