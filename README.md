@@ -176,6 +176,24 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
 справочники, и сервис поднимается как чистый. На Render этот режим не включается: там
 `MIGRATE_STRICT=true`.
 
+## Воркфлоу
+
+1. Задача заводится в GitHub Issues этого репозитория (`PavelKolotievskiy/ai-for-developers-project-387`):
+   `gh issue create`, чтение — `gh issue view <n>`; правила работы с трекером — в
+   `docs/agents/issue-tracker.md`. Тикеты проекта 386 только читаются, новые создаются здесь.
+2. Тикет получает один из пяти лейблов: `needs-triage`, `needs-info`, `ready-for-agent`,
+   `ready-for-human`, `wontfix` (`docs/agents/triage-labels.md`).
+3. Коммиты — Conventional Commits с русским текстом и ссылкой на тикет: `Closes #N` у
+   закрывающего, `Refs #N` у частичного.
+4. Перед коммитом идёт `mise run check` (тот же прогон в хуке `hooks/pre-commit` и в CI):
+   красный линтер или падающий тест коммит не пропускает.
+5. Работа попадает в `main`; release-please по conventional-коммитам собирает релизный PR,
+   его мержит человек (см. «Релизы»). Деплой на Render запускается вручную (см. «Деплой на Render»).
+6. Комментарий `/deepseek <вопрос или задача>` в issue или PR вызывает агента DeepSeek
+   (`.github/workflows/deepseek-comment.yml`), ответ публикуется комментарием от
+   `github-actions[bot]`. Команда работает только для владельца репозитория и не отвечает на
+   комментарии ботов; у review-комментариев из форка секреты недоступны, поэтому ответа не будет.
+
 ## Проверки
 
 Все проверки собраны в одну команду — её же запускает git-хук перед коммитом и
@@ -371,7 +389,8 @@ tests/                 # тесты логики, сервиса и сквозн
 mise.toml              # версия Python, .venv и задачи проекта
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
 .github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета,
-                       # release-please.yml — релизный PR на изменения в main
+                       # release-please.yml — релизный PR на изменения в main,
+                       # deepseek-comment.yml — ответ агента DeepSeek на /deepseek в комментариях
 release-please-config.json    # настройки release-please (release-type: python)
 .release-please-manifest.json # версия, которую release-please считает уже выпущенной
 Makefile               # те же команды без mise
