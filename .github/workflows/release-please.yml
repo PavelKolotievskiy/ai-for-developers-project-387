@@ -1,0 +1,45 @@
+name: Release
+
+# Релизный цикл ведёт release-please: он читает conventional-коммиты main
+# (`feat` → minor, `fix` → patch, `!` или `BREAKING CHANGE` → major) и держит один
+# релизный PR «chore(main): release 0.1.1», пока в main копятся невыпущенные изменения.
+#
+# Мержит этот PR человек. Push в main после мержа — новый запуск workflow: release-please
+# узнаёт смерженный PR по лейблу `autorelease: pending`, поднимает тег v0.1.1 и создаёт
+# GitHub Release.
+#
+# Настройки — в release-please-config.json и .release-please-manifest.json (там же
+# release-type: python), поэтому здесь только запуск.
+#
+# PR создаётся токеном GITHUB_TOKEN, поэтому в Settings → Actions → General → «Workflow
+# permissions» должна быть включена «Allow GitHub Actions to create and approve pull requests»
+# (в личном аккаунте по умолчанию выключена). Без неё workflow доходит до релизной ветки и
+# падает на создании PR; перезапуск после настройки собирает PR из уже готовой ветки.
+on:
+  push:
+    branches:
+      - main
+  # Ручной запуск: посмотреть, какой релизный PR получился бы сейчас.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Релизный PR в репозитории один: два параллельных запуска создали бы два.
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: Релизный PR и тег
+    runs-on: ubuntu-latest
+    steps:
+      # GITHUB_TOKEN: GitHub не запускает workflows на событиях от него, поэтому сам
+      # релизный PR проверок CI не получает. Это безопасно: в PR только версия,
+      # CHANGELOG.md и manifest, а код main уже прошёл ci.yml. main без branch protection,
+      # поэтому отсутствие проверок merge не блокирует.
+      - uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

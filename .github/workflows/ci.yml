@@ -1,0 +1,203 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Те же проверки, что делает `mise run check` и git-хук перед коммитом: линтер,
+  # HTTP-тесты, браузерные проверки Playwright и миграции — в одном прогоне.
+  checks:
+    name: Линтер, HTTP- и браузерные тесты, миграции
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # mise.toml задаёт версию Python, .venv и задачи проекта
+      - uses: jdx/mise-action@v5
+
+      # extra e2e + Chromium: с ними фаза `pytest -m browser` правда гоняет браузер,
+      # а не пропускается, как на машине разработчика без браузера. install-deps ставит
+      # системные библиотеки, нужные Chromium на Ubuntu.
+      - name: Установить зависимости и Chromium
+        run: |
+          mise run e2e-setup
+          mise exec -- playwright install-deps chromium
+
+      - name: Все проверки
+        run: mise run check
+
+  # Отдельная проверка на настоящей СУБД проекта: тесты и миграции на PostgreSQL.
+  postgres:
+    name: Миграции и тесты на PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: call_calendar_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/call_calendar_test
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/call_calendar_test
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+
+      - name: Установить зависимости
+        run: mise run setup
+
+      # Схема из миграций: поднятие, откат, поднятие — так же, как при деплое
+      - name: Проверить миграции Alembic
+        run: |
+          mise run migrate
+          mise run migrate-rollback
+          mise run migrate
+
+      # HTTP-тесты идут на этой же PostgreSQL: TEST_DATABASE_URL подхвачена из окружения.
+      # Браузерная фаза здесь не нужна: Chromium стоит в джобе checks, где `mise run check`
+      # и гоняет Playwright.
+      - name: HTTP-тесты на PostgreSQL
+        run: mise run test
+
+  # Docker-образ приложения: собирает настоящий Docker на runner и тут же проверяет
+  # контейнер — миграции Alembic на PostgreSQL, HTML главной страницы и /healthz.
+  docker:
+    name: Docker-образ и запуск контейнера
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: call_calendar
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      IMAGE: call-calendar:${{ github.sha }}
+      # Порт деплоя: контейнер слушает его по умолчанию (ENV PORT в Dockerfile).
+      # Проверка идёт на том же порту, чтобы смена PORT в образе не осталась незамеченной.
+      APP_PORT: 1212
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Собрать образ
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # --network host нужен, чтобы контейнер достал postgres-сервис: он опубликован
+      # на порту runner, а localhost внутри контейнера — не адрес хоста.
+      - name: Запустить контейнер и проверить сервис
+        run: |
+          docker run -d --name call-calendar --network host \
+            -e DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/call_calendar \
+            -e AUTO_MIGRATE=false -e TIMEZONE=Europe/Moscow -e PORT=$APP_PORT \
+            "$IMAGE"
+          for _ in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:$APP_PORT/healthz"; then break; fi
+            sleep 2
+          done
+          curl -fsS "http://127.0.0.1:$APP_PORT/healthz"
+          curl -fsS "http://127.0.0.1:$APP_PORT/" | grep -q 'href="/book"'
+          docker inspect --format '{{json .State.Health}}' call-calendar
+
+      - name: Логи контейнера при ошибке
+        if: failure()
+        run: docker logs call-calendar
+
+      # Проверка Хекслета поднимает образ без PostgreSQL и без DATABASE_URL (только
+      # -e PORT=...). Без MIGRATE_STRICT контейнер обязан не просто дожить до uvicorn, а
+      # работать: миграции уходят на запасной SQLite, страницы и /healthz отвечают 200 —
+      # иначе их healthcheck помечает контейнер unhealthy (см. #22).
+      # Публикуем порт (-p), а --network host не даём: тогда DATABASE_URL указывает на
+      # loopback самого контейнера, где PostgreSQL нет вообще.
+      - name: Без базы контейнер работает на запасном SQLite
+        env:
+          PORT_NO_DB: 1313
+        run: |
+          docker run -d --name no-db -p $PORT_NO_DB:$PORT_NO_DB \
+            -e DATABASE_URL=postgresql+asyncpg://nope:nope@127.0.0.1:5432/nope \
+            -e AUTO_MIGRATE=false -e PORT=$PORT_NO_DB \
+            -e MIGRATE_ATTEMPTS=2 -e MIGRATE_RETRY_SECONDS=1 \
+            "$IMAGE"
+          ok=no
+          for _ in $(seq 1 30); do
+            # curl сам печатает 000 при отказе соединения, поэтому `|| true`, а не
+            # `|| echo 000`: иначе в переменной два 000 подряд и проверка лжёт.
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT_NO_DB/book" || true)
+            echo "book=$code"
+            if [ "$code" = 200 ]; then ok=yes; break; fi
+            sleep 2
+          done
+          test "$ok" = yes
+          curl -fsS "http://127.0.0.1:$PORT_NO_DB/" | grep -q 'href="/book"'
+          curl -fsS "http://127.0.0.1:$PORT_NO_DB/healthz" | grep -q '"status":"ok"'
+          # Справочники на запасной базе даёт миграция 0001: страница форматов обязана
+          # показать форматы, иначе проверка Хекслета увидит пустой календарь.
+          curl -fsS "http://127.0.0.1:$PORT_NO_DB/book" | grep -q 'event_type=meeting15'
+          docker inspect --format '{{.State.Running}}' no-db | grep -q true
+          docker logs no-db 2>&1 | grep -q 'перехожу на запасную базу'
+          # HEALTHCHECK образа (Dockerfile) тоже должен пройти: на него смотрит
+          # `depends_on: condition: service_healthy` в docker compose.
+          healthy=no
+          for _ in $(seq 1 12); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' no-db)
+            echo "health=$status"
+            if [ "$status" = healthy ]; then healthy=yes; break; fi
+            sleep 10
+          done
+          test "$healthy" = yes
+          docker rm -f no-db
+
+      # С MIGRATE_STRICT=true тот же сбой миграций должен остановить контейнер —
+      # так задано на Render и в docker-compose.yml.
+      - name: С MIGRATE_STRICT контейнер без базы не запускается
+        env:
+          PORT_STRICT: 1314
+        run: |
+          code=0
+          docker run --rm --name strict-no-db \
+            -e DATABASE_URL=postgresql+asyncpg://nope:nope@127.0.0.1:5432/nope \
+            -e AUTO_MIGRATE=false -e MIGRATE_STRICT=true -e PORT=$PORT_STRICT \
+            -e MIGRATE_ATTEMPTS=2 -e MIGRATE_RETRY_SECONDS=1 \
+            "$IMAGE" || code=$?
+          test "$code" -ne 0
+          echo "контейнер завершился с кодом $code — ожидаемо"
+
+      - name: Логи контейнера без базы при ошибке
+        if: failure()
+        run: docker logs no-db 2>&1 || true

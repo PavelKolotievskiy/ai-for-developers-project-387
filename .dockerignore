@@ -1,0 +1,39 @@
+# В контекст сборки попадает только то, что нужно образу: код приложения,
+# миграции и pyproject.toml. Всё остальное — локальные базы, кэши, тесты, CI.
+.git/
+.gitattributes
+.gitignore
+.github/
+.worktrees/
+.playwright-mcp/
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# локальные базы и настройки разработчика: в образе их быть не должно
+.env
+*.db
+*.sqlite3
+
+dist/
+build/
+*.egg-info/
+
+tests/
+docs/
+hooks/
+Makefile
+mise.toml
+docker-compose.yml
+AGENTS.md
+GLOSSARY.md
+
+.DS_Store
+.idea/
+.vscode/

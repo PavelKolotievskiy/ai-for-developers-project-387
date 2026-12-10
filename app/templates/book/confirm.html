@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Подтверждение · Календарь звонков{% endblock %}
+
+{% block content %}
+  <h1>Шаг 3. Подтверждение записи</h1>
+
+  {% if errors %}
+    <ul class="errors">
+      {% for message in errors %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if selected_type %}
+    {% set chosen = slot or attempted_slot %}
+    <div class="summary{% if refused %} summary-refused{% endif %}">
+      {% if chosen %}
+        <p class="summary-date">
+          {% if refused %}
+            <span class="caption">Время, которое не удалось занять:</span>
+          {% endif %}
+          {{ chosen.starts_at | local_date }} ({{ chosen.starts_at | local_weekday }})
+          <strong>{{ chosen.starts_at | local_time }}–{{ chosen.ends_at | local_time }}</strong>
+        </p>
+      {% endif %}
+      <p class="muted">
+        {{ selected_type.label }} · {{ selected_type.duration_minutes | duration }} ·
+        часовой пояс {{ timezone }}
+      </p>
+      {% if selected_type.description %}
+        <p class="muted">{{ selected_type.description }}</p>
+      {% endif %}
+      {% if refused %}
+        <p class="muted">
+          Это время занять не удалось — Запись не создана. Имя, email и комментарий сохранены:
+          поменяйте только время и подтвердите снова.
+        </p>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <form class="form" method="post" action="{{ url("booking") }}">
+    <input type="hidden" name="event_type" value="{{ form_event_type }}" />
+
+    {% if slot %}
+      <input type="hidden" name="starts_at" value="{{ slot.starts_at | iso }}" />
+    {% elif other_starts %}
+      <label>
+        Другое свободное время этого дня
+        <select name="starts_at">
+          {% for option in other_starts %}
+            <option value="{{ option.starts_at | iso }}">
+              {{ option.starts_at | local_time }}–{{ option.ends_at | local_time }}
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+    {% else %}
+      <input type="hidden" name="starts_at" value="{{ form_starts_at }}" />
+    {% endif %}
+
+    <label>
+      Имя
+      <input
+        name="guest_name"
+        value="{{ form_name }}"
+        required
+        minlength="{{ rules.guest_name.min_length }}"
+        maxlength="{{ rules.guest_name.max_length }}"
+      />
+    </label>
+    <label>
+      Email
+      <input
+        type="email"
+        name="guest_email"
+        value="{{ form_email }}"
+        required
+        maxlength="{{ rules.guest_email.max_length }}"
+        placeholder="you@example.com"
+      />
+    </label>
+    <label>
+      Комментарий (необязательно)
+      <textarea
+        name="guest_comment"
+        rows="3"
+        maxlength="{{ rules.guest_comment.max_length }}"
+        placeholder="Например: что вы хотите обсудить — до {{ rules.guest_comment.max_length }} знаков"
+      >{{ form_comment }}</textarea>
+    </label>
+
+    <button class="button button-primary button-large" type="submit">Подтвердить запись</button>
+  </form>
+
+  {% if refused and not other_starts and selected_date %}
+    <p class="muted">
+      На {{ selected_date }} ({{ selected_date | weekday }}) свободного времени, близкого к этому
+      моменту, не нашлось — выберите другую дату.
+    </p>
+  {% endif %}
+
+  {% if selected_type %}
+    <p>
+      <a
+        class="button"
+        href="{{ url("calendar") }}?event_type={{ selected_type.slug }}{% if selected_date %}&date={{ selected_date }}{% endif %}"
+      >
+        {% if slot %}
+          Изменить дату и время
+        {% else %}
+          Выбрать другое время в календаре
+        {% endif %}
+      </a>
+    </p>
+  {% else %}
+    <p>
+      <a class="button" href="{{ url("booking") }}">Выбрать Формат звонка</a>
+    </p>
+  {% endif %}
+
+  <ol class="progress">
+    <li>{{ selected_type.label if selected_type else "Формат" }}</li>
+    <li>Дата и время</li>
+    <li class="active">Имя и email</li>
+  </ol>
+{% endblock %}

@@ -1,0 +1,75 @@
+[project]
+name = "call-calendar"
+version = "0.2.0"
+description = "Календарь звонков — сервис бронирования встреч (FastAPI + PostgreSQL)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    # Транзитивная зависимость fastapi: в opentelemetry-api 1.46 у `_logs.get_logger()`
+    # убрали позиционные аргументы, и fastapi 0.165 падает на каждом запросе
+    # (`TypeError: get_logger() takes 1 positional argument ...`) в тестах и в CI.
+    # Держим версию, с которой fastapi работает, пока fastapi не исправит вызов.
+    "opentelemetry-api>=1.45,<1.46",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "pydantic[email]>=2.9",
+    "pydantic-settings>=2.6",
+    "jinja2>=3.1",
+    "python-multipart>=0.0.12",
+    "greenlet>=3.1",
+    # IANA-часовые пояса: на Windows своей базы zoneinfo нет
+    "tzdata>=2024.2",
+    # Запасная база entrypoint: когда PostgreSQL недоступна и MIGRATE_STRICT не задан,
+    # контейнер уходит на SQLite-файл (миграции совместимы, см. #22). Нужна и в образе,
+    # и тестам (tests/conftest.py поднимает SQLite).
+    "aiosqlite>=0.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.28",
+    "ruff>=0.8",
+]
+# Браузерные проверки (tests/test_browser_*.py). Без этого extra фаза Playwright в
+# `mise run check` (pytest -m browser) пропускается, поэтому Chromium не обязателен.
+e2e = [
+    "playwright>=1.50",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+markers = [
+    "browser: проверка в настоящем браузере (Playwright + Chromium); без него пропускается",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["B", "C90", "E", "F", "I", "N", "RUF", "SIM", "UP"]
+ignore = [
+    # Depends()/Form() как значения по умолчанию — идиома FastAPI
+    "B008",
+    # Комментарии, докстринги и строки на русском: ruff ругается на кириллицу,
+    # похожую на латиницу, и на тире «–»
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]

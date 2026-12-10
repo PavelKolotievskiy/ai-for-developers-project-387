@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}Выбор формата · Календарь звонков{% endblock %}
+
+{% block content %}
+  <h1>Шаг 1. Формат звонка</h1>
+  <p class="lead">Выберите, сколько минут готовы говорить.</p>
+
+  <div class="card-row">
+    {% for event_type in event_types %}
+      <a class="card card-link" href="{{ url("calendar") }}?event_type={{ event_type.slug }}">
+        <h3>{{ event_type.label }}</h3>
+        <p class="muted">{{ event_type.duration_minutes }} минут</p>
+        {% if event_type.description %}
+          <p class="muted">{{ event_type.description }}</p>
+        {% endif %}
+        <span class="button button-primary">Далее →</span>
+      </a>
+    {% else %}
+      <p class="muted">Форматы звонка ещё не настроены.</p>
+    {% endfor %}
+  </div>
+
+  <ol class="progress">
+    <li class="active">Формат</li>
+    <li>Дата и время</li>
+    <li>Имя и email</li>
+  </ol>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <section class="hero">
+    <h1>Календарь звонков</h1>
+    <p class="lead">
+      Открытый календарь коротких разговоров: выберите Формат звонка, дату и время,
+      укажите имя и email. Подтверждение откроется по личной ссылке Записи — сохраните её,
+      чтобы вернуться к ней в любой момент.
+    </p>
+    <a class="button button-primary button-large" href="{{ url("booking") }}">Записаться</a>
+  </section>
+
+  <section class="steps">
+    <h2>Как это работает</h2>
+    <ol>
+      <li>Выбираете Формат звонка — их список ниже и на первом шаге записи.</li>
+      <li>Выбираете дату и свободное время в календаре.</li>
+      <li>Указываете имя и email — запись подтверждается.</li>
+    </ol>
+    <p class="muted">
+      Время указано в часовом поясе {{ timezone }}. Записаться можно минимум за
+      {{ lead_minutes }} минут до начала звонка; календарь открыт на
+      {{ horizon_days }} календарных дней вперёд.
+    </p>
+  </section>
+
+  <section class="cards">
+    <h2>Форматы звонка</h2>
+    <div class="card-row">
+      {% for event_type in event_types %}
+        <article class="card">
+          <h3>{{ event_type.label }}</h3>
+          <p class="muted">{{ event_type.duration_minutes }} минут разговора</p>
+          <a class="button" href="{{ url("calendar") }}?event_type={{ event_type.slug }}">
+            Выбрать время
+          </a>
+        </article>
+      {% else %}
+        <p class="muted">Форматы звонка ещё не настроены.</p>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="free-time">
+    <h2>Ближайшее свободное время</h2>
+    {% if nearest_free %}
+      <p>
+        <a
+          class="button button-primary"
+          href="{{ url("calendar") }}?event_type={{ nearest_free.event_type.slug }}&date={{ nearest_free.day }}"
+        >
+          {{ nearest_free.slot.starts_at | local_date }}
+          ({{ nearest_free.slot.starts_at | local_weekday }}),
+          {{ nearest_free.slot.starts_at | local_time }} — {{ nearest_free.event_type.label }}
+        </a>
+      </p>
+    {% else %}
+      <p class="muted">
+        В ближайшие {{ horizon_days }} календарных дней свободного времени нет —
+        выберите Формат звонка и посмотрите другие даты в календаре.
+      </p>
+    {% endif %}
+  </section>
+
+  <section class="windows">
+    <h2>Когда открыт календарь</h2>
+    {% for window in availability_windows %}
+      <p class="muted">{{ window.days }}, {{ window.label }} ({{ timezone }})</p>
+    {% else %}
+      <p class="muted">Часы приёма ещё не настроены.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

@@ -1,0 +1,63 @@
+# Render Blueprint: веб-сервис из Dockerfile + PostgreSQL Render.
+#
+# Порт: приложение слушает 0.0.0.0:$PORT, PORT задан ниже (1212) и совпадает с
+# EXPOSE в Dockerfile — Render направляет внешний трафик на порт из этой переменной
+# (по умолчанию он ждёт 10000). Снаружи сервис доступен по HTTPS на 443, 1212 —
+# порт внутри Render.
+#
+# Blueprint читается Render из репозитория: правки здесь работают только после
+# commit + push в main. Проверка без деплоя: render blueprints validate render.yaml
+# (Render CLI + RENDER_API_KEY) либо план синка через MCP-сервер render (opencode.json).
+# Секреты в файле не хранятся: sync: false значит «значение задаётся при аппруве
+# Blueprint или на странице Environment сервиса».
+
+services:
+  - type: web
+    name: call-calendar
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    # /healthz отвечает 200 только когда HTTP жив и база отвечает SELECT 1
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "1212"
+      # connectionString от Render приходит со схемой postgresql://; app/config.py
+      # поднимает её до postgresql+asyncpg:// (asyncpg нужен и приложению, и Alembic)
+      - key: DATABASE_URL
+        fromDatabase:
+          name: call-calendar-db
+          property: connectionString
+      - key: TIMEZONE
+        value: Europe/Moscow
+      - key: SLOT_STEP_MINUTES
+        value: "5"
+      - key: SLOT_LEAD_MINUTES
+        value: "30"
+      - key: BOOKING_HORIZON_DAYS
+        value: "14"
+      # Схема и справочники из миграций, поэтому lifespan их не поднимает (AGENTS.md)
+      - key: AUTO_MIGRATE
+        value: "false"
+      # На Render PostgreSQL обязана быть: сбой `alembic upgrade head` должен остановить
+      # контейнер, а не оставить сервис без схемы (entrypoint, #22)
+      - key: MIGRATE_STRICT
+        value: "true"
+      # Общая пара Владельца (ADR-0002): без неё /owner отвечает 404
+      - key: OWNER_USERNAME
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+
+databases:
+  - name: call-calendar-db
+    databaseName: call_calendar
+    user: call_calendar
+    plan: free
+    postgresMajorVersion: "17"
+    # Пустой список: доступ только из внутренней сети Render
+    ipAllowList: []

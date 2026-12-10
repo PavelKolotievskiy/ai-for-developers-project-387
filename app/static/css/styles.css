@@ -1,0 +1,378 @@
+:root {
+  --bg: #f6f7fb;
+  --surface: #ffffff;
+  --border: #e2e5ee;
+  --text: #16181d;
+  --muted: #6b7280;
+  --accent: #2f6feb;
+  --accent-dark: #245ac0;
+  --error: #b3261e;
+  --radius: 12px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.menu {
+  display: flex;
+  gap: 10px;
+}
+
+.page {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 28px 24px 8px;
+}
+
+.site-footer {
+  padding: 20px 24px 32px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 30px;
+}
+
+h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.lead {
+  max-width: 620px;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.button {
+  display: inline-block;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.button:hover {
+  text-decoration: none;
+  border-color: var(--accent);
+}
+
+.button-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.button-primary:hover {
+  background: var(--accent-dark);
+}
+
+.button-large {
+  padding: 13px 22px;
+  font-size: 17px;
+}
+
+.hero {
+  padding: 24px 0 8px;
+}
+
+.cards,
+.steps,
+.free-time,
+.windows {
+  margin-top: 28px;
+}
+
+.card-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.card {
+  flex: 1 1 220px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.card-link {
+  color: var(--text);
+}
+
+.card-link:hover {
+  text-decoration: none;
+  border-color: var(--accent);
+}
+
+.card h3 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.progress li::after {
+  content: "→";
+  margin-left: 10px;
+}
+
+.progress li:last-child::after {
+  content: "";
+}
+
+.progress .active {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.alert {
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border: 1px solid #f2c3bf;
+  border-radius: var(--radius);
+  background: #fdecea;
+  color: var(--error);
+}
+
+.errors {
+  padding: 12px 16px 12px 34px;
+  margin: 0 0 18px;
+  border: 1px solid #f2c3bf;
+  border-radius: var(--radius);
+  background: #fdecea;
+  color: var(--error);
+}
+
+.date-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 18px 0;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+}
+
+textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.date-form input {
+  width: 190px;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+}
+
+.slot:hover {
+  text-decoration: none;
+  border-color: var(--accent);
+  background: #eef3fe;
+}
+
+.slot span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.summary {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin-bottom: 18px;
+}
+
+.summary-date {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.summary-date .caption {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Отказ: Гость остался на шаге подтверждения со своей формой. */
+.summary-refused {
+  border-color: #f2c3bf;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+  max-width: 420px;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.table th,
+.table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-size: 15px;
+}
+
+.table th {
+  color: var(--muted);
+  font-size: 13px;
+  text-transform: uppercase;
+}
+
+/* Предупреждение раздела Владельца: это не отказ, сохранённое значение на месте. */
+.notice {
+  padding: 14px 16px;
+  margin-top: 18px;
+  border: 1px solid #e3c483;
+  border-radius: var(--radius);
+  background: #fdf5e6;
+}
+
+.notice h2 {
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+
+.notice ul {
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+
+.row-warning {
+  background: #fdf5e6;
+}
+
+.flag {
+  display: block;
+  margin-top: 4px;
+  color: #8a5a10;
+  font-size: 13px;
+}
+
+.format-form {
+  margin-top: 28px;
+}
+
+/* Продажа Формата: снятый с продажи Формат Гость не выбирает, но он остаётся в списке. */
+.flag-sale {
+  color: var(--accent);
+}
+
+.flag-off-sale {
+  color: var(--error);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.row-actions form {
+  margin: 0;
+}
+

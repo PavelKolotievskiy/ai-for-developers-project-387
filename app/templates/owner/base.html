@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}Раздел Владельца · Календарь звонков{% endblock %}
+
+{% block menu_extra %}
+  <a class="button" href="{{ url("owner") }}">Раздел Владельца</a>
+  <a class="button" href="{{ url("owner_bookings") }}">Предстоящие звонки</a>
+{% endblock %}
+
+{% block content %}
+  {% block owner_content %}{% endblock %}
+
+  <section class="windows">
+    <h2>Мои окна доступности</h2>
+    <p class="muted">Именно это видит Гость: часы приёма и часовой пояс {{ timezone }}.</p>
+    {% for window in availability_windows %}
+      <p class="muted">{{ window.days }}, {{ window.label }} ({{ timezone }})</p>
+    {% else %}
+      <p class="muted">Часы приёма ещё не настроены.</p>
+    {% endfor %}
+  </section>
+{% endblock %}

@@ -1,0 +1,82 @@
+{% extends "owner/base.html" %}
+
+{% block title %}Правка Формата · Раздел Владельца{% endblock %}
+
+{% block owner_content %}
+  <h1>Правка Формата звонка</h1>
+  <p class="muted">
+    Slug <code>{{ edited.slug }}</code> — адрес Формата в ссылке Гостя: он не меняется.
+  </p>
+  {% if edited.is_active %}
+    <p class="muted">Формат в продаже: Гость выбирает его на первом шаге записи.</p>
+  {% else %}
+    <p class="muted">
+      Формат снят с продажи: Гость его не видит, его подтверждённые Звонки на месте.
+    </p>
+  {% endif %}
+
+  {% if errors %}
+    <ul class="errors">
+      {% for message in errors %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  <section class="format-form">
+    <h2>Название, описание, длительность</h2>
+    <p class="muted">
+      Новая длительность касается только будущего Свободного времени: интервалы уже
+      сделанных Записей этого Формата не меняются.
+    </p>
+
+    <form class="form" method="post" action="{{ url("owner_format", slug=edited.slug) }}">
+      <label>
+        Название
+        <input
+          name="label"
+          value="{{ form.label }}"
+          required
+          minlength="{{ rules.label.min_length }}"
+          maxlength="{{ rules.label.max_length }}"
+        />
+      </label>
+      <label>
+        Описание для Гостя
+        <textarea
+          name="description"
+          rows="3"
+          maxlength="{{ rules.description.max_length }}"
+          required
+        >{{ form.description }}</textarea>
+      </label>
+      <label>
+        Длительность, минут
+        <input
+          type="number"
+          name="duration_minutes"
+          value="{{ form.duration_minutes }}"
+          required
+          min="{{ rules.duration_minutes.min_length }}"
+          max="{{ rules.duration_minutes.max_length }}"
+        />
+      </label>
+      <button class="button button-primary" type="submit">Сохранить Формат</button>
+    </form>
+  </section>
+
+  <section class="format-form">
+    <h2>Продажа Формата</h2>
+    <form class="form" method="post" action="{{ url("owner_format_sale", slug=edited.slug, sale="sale") }}">
+      {% if edited.is_active %}
+        <button class="button" type="submit" name="on_sale" value="0">Снять с продажи</button>
+      {% else %}
+        <button class="button button-primary" type="submit" name="on_sale" value="1">
+          Вернуть в продажу
+        </button>
+      {% endif %}
+    </form>
+  </section>
+
+  <p><a class="button" href="{{ url("owner") }}">Назад к списку Форматов</a></p>
+{% endblock %}

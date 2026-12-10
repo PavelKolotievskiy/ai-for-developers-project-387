@@ -1,0 +1,145 @@
+{% extends "owner/base.html" %}
+
+{% block title %}Форматы звонка · Раздел Владельца{% endblock %}
+
+{% block owner_content %}
+  <h1>Форматы звонка</h1>
+  <p class="muted">Slug — часть ссылки Гостя: по нему Гость попадает на выбор времени.</p>
+  <p class="muted">
+    Название, описание и длительность Формата можно править, slug — нет. Снятый с продажи
+    Формат Гость перестаёт выбирать, а его подтверждённые Звонки остаются в повестке.
+    Удаления Форматов здесь нет: снятый Формат возвращают в продажу.
+  </p>
+
+  {% if errors %}
+    <ul class="errors">
+      {% for message in errors %}
+        <li>{{ message }}</li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Slug</th>
+        <th>Название</th>
+        <th>Описание</th>
+        <th>Длительность</th>
+        <th>Продажа</th>
+        <th>Действия</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for event_type in event_types %}
+        <tr{% if event_type in formats_without_offer %} class="row-warning"{% endif %}>
+          <td>
+            <code>{{ event_type.slug }}</code>
+            {% if event_type in formats_without_offer %}
+              <span class="flag">Гостю ничего не предложит</span>
+            {% endif %}
+          </td>
+          <td>{{ event_type.label }}</td>
+          <td>{{ event_type.description or "—" }}</td>
+          <td>{{ event_type.duration_minutes | duration }}</td>
+          <td>
+            {% if event_type.is_active %}
+              <span class="flag flag-sale">в продаже</span>
+            {% else %}
+              <span class="flag flag-off-sale">снят с продажи</span>
+            {% endif %}
+          </td>
+          <td class="row-actions">
+            <a class="button" href="{{ url("owner_format", slug=event_type.slug) }}">Изменить</a>
+            <form
+              method="post"
+              action="{{ url("owner_format_sale", slug=event_type.slug, sale="sale") }}"
+            >
+              {% if event_type.is_active %}
+                <button class="button" type="submit" name="on_sale" value="0">Снять с продажи</button>
+              {% else %}
+                <button class="button" type="submit" name="on_sale" value="1">Вернуть в продажу</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr>
+          <td colspan="6">Форматов звонка пока нет.</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if formats_without_offer %}
+    <section class="notice">
+      <h2>Форматы, которые ничего не предложат</h2>
+      <p class="muted">
+        Длительность этих Форматов больше самого длинного Окна доступности
+        ({{ window_capacity }} мин): Свободного времени по ним не будет ни в один день.
+        Форматы сохранены и по-прежнему видны Гостю, пока в продаже — это предупреждение,
+        а не отказ.
+      </p>
+      <ul>
+        {% for event_type in formats_without_offer %}
+          <li>
+            <code>{{ event_type.slug }}</code> · {{ event_type.label }} ·
+            {{ event_type.duration_minutes | duration }}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  <section class="format-form">
+    <h2>Новый Формат звонка</h2>
+    <p class="muted">Slug — адрес Формата в ссылке Гостя: после создания он не меняется.</p>
+
+    <form class="form" method="post" action="{{ url("owner_formats") }}">
+      <label>
+        Slug
+        <input
+          name="slug"
+          value="{{ form.slug }}"
+          required
+          maxlength="{{ rules.slug.max_length }}"
+          pattern="{{ rules.slug.pattern }}"
+          placeholder="razgovor-o-kode"
+        />
+      </label>
+      <label>
+        Название
+        <input
+          name="label"
+          value="{{ form.label }}"
+          required
+          minlength="{{ rules.label.min_length }}"
+          maxlength="{{ rules.label.max_length }}"
+        />
+      </label>
+      <label>
+        Описание для Гостя
+        <textarea
+          name="description"
+          rows="3"
+          maxlength="{{ rules.description.max_length }}"
+          required
+        >{{ form.description }}</textarea>
+      </label>
+      <label>
+        Длительность, минут
+        <input
+          type="number"
+          name="duration_minutes"
+          value="{{ form.duration_minutes }}"
+          required
+          min="{{ rules.duration_minutes.min_length }}"
+          max="{{ rules.duration_minutes.max_length }}"
+        />
+      </label>
+      <button class="button button-primary" type="submit">Создать Формат</button>
+    </form>
+  </section>
+
+  <p><a class="button button-primary" href="{{ url("owner_bookings") }}">Предстоящие звонки</a></p>
+{% endblock %}

@@ -1,0 +1,29 @@
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+.env
+*.db
+*.sqlite3
+# журналы SQLite, которые оставляет прогон тестов (pytest.db-journal)
+*-journal
+
+dist/
+build/
+*.egg-info/
+
+# снимки браузера из локальной проверки интерфейса
+.playwright-mcp/
+
+# рабочие каталоги параллельных задач (git worktree)
+.worktrees/
+
+.DS_Store
+.idea/
+.vscode/

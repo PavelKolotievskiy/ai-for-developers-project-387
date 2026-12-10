@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Дата и время · Календарь звонков{% endblock %}
+
+{% block content %}
+  <h1>Шаг 2. Дата и время</h1>
+  <p class="lead">
+    {{ selected_type.label }} · {{ selected_type.duration_minutes | duration }} · свободное время
+    показано в часовом поясе {{ timezone }}
+  </p>
+  {% if selected_type.description %}
+    <p class="muted">{{ selected_type.description }}</p>
+  {% endif %}
+
+  <form class="date-form" method="get" action="{{ url("calendar") }}">
+    <input type="hidden" name="event_type" value="{{ selected_type.slug }}" />
+    <label>
+      Дата
+      <input
+        type="date"
+        name="date"
+        value="{{ selected_date }}"
+        min="{{ min_date }}"
+        max="{{ max_date }}"
+      />
+    </label>
+    <button class="button" type="submit">Показать свободное время</button>
+  </form>
+
+  <p class="muted">
+    {% set count = slots | length %}
+    {{ selected_date }} ({{ selected_date | weekday }}) — свободного времени:
+    {%- if count == 1 %} 1 вариант
+    {%- elif 2 <= count <= 4 %} {{ count }} варианта
+    {%- else %} {{ count }} вариантов
+    {%- endif %}
+  </p>
+
+  {% if slots %}
+    <div class="slots">
+      {% for slot in slots %}
+        <a
+          class="slot"
+          href="{{ url("confirm") }}?event_type={{ selected_type.slug }}&starts_at={{ slot.starts_at | iso | urlencode }}"
+        >
+          <strong>{{ slot.starts_at | local_time }}</strong>
+          <span>{{ slot.duration_minutes }} мин</span>
+        </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">На этот день свободного времени нет. Попробуйте другую дату.</p>
+  {% endif %}
+
+  <ol class="progress">
+    <li>{{ selected_type.label }}</li>
+    <li class="active">Дата и время</li>
+    <li>Имя и email</li>
+  </ol>
+{% endblock %}

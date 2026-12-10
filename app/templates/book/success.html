@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block title %}Вы записаны · Календарь звонков{% endblock %}
+
+{% block content %}
+  <h1>Вы записаны</h1>
+
+  <div class="summary">
+    <p class="summary-date">
+      {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }})
+      <strong>{{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}</strong>
+    </p>
+    <p>
+      {% if booking.format_label %}{{ booking.format_label }} ·{% endif %} часовой пояс {{ timezone }}
+    </p>
+    <p class="muted">{{ booking.guest_name }}, {{ booking.guest_email }}</p>
+    {% if booking.guest_comment %}
+      <p class="muted">Ваш комментарий: {{ booking.guest_comment }}</p>
+    {% endif %}
+  </div>
+
+  <section class="personal-link">
+    <h2>Личная ссылка на Запись</h2>
+    <p class="muted">
+      Сохраните её: по этой ссылке Запись можно посмотреть в любой момент.
+    </p>
+    <p>
+      <a href="{{ url("booking_personal", booking_id=booking.id) }}">
+        {{ url("booking_personal", booking_id=booking.id) }}
+      </a>
+    </p>
+  </section>
+
+  <p>
+    <a class="button button-primary" href="{{ url("booking") }}">Записаться ещё раз</a>
+  </p>
+{% endblock %}

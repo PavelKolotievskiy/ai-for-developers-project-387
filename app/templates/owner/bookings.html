@@ -1,0 +1,44 @@
+{% extends "owner/base.html" %}
+
+{% block title %}Предстоящие звонки · Раздел Владельца{% endblock %}
+
+{% block owner_content %}
+  <h1>Предстоящие звонки</h1>
+  <p class="muted">Только подтверждённые и ещё не завершившиеся, по времени начала.</p>
+
+  {% if bookings %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Когда</th>
+          <th>Формат</th>
+          <th>Длительность</th>
+          <th>Гость</th>
+          <th>Email</th>
+          <th>Комментарий</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for booking in bookings %}
+          <tr>
+            <td>
+              <a href="{{ url("booking_personal", booking_id=booking.id) }}">
+                <time datetime="{{ booking.starts_at | iso }}">
+                  {{ booking.starts_at | local_date }} ({{ booking.starts_at | local_weekday }}) ·
+                  {{ booking.starts_at | local_time }}–{{ booking.ends_at | local_time }}
+                </time>
+              </a>
+            </td>
+            <td>{{ booking.format_label | default("—", true) }}</td>
+            <td>{{ booking.duration_minutes | duration }}</td>
+            <td>{{ booking.guest_name }}</td>
+            <td>{{ booking.guest_email }}</td>
+            <td>{{ booking.guest_comment or "—" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Подтверждённых предстоящих записей нет.</p>
+  {% endif %}
+{% endblock %}
