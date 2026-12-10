@@ -37,6 +37,10 @@ jobs:
       COMMENT_URL: ${{ github.event.comment.html_url }}
       # номер issue или PR: у review-комментария issue.number отсутствует
       ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+      # заголовок и тело тикета: у issue_comment они лежат в event.issue, а у
+      # review-комментария event.issue нет — PR целиком в event.pull_request
+      ISSUE_TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
+      ISSUE_BODY: ${{ github.event.issue.body || github.event.pull_request.body }}
     steps:
       - name: Спросить DeepSeek
         run: |
@@ -51,6 +55,22 @@ jobs:
               print("::error::после /deepseek пусто — нужен вопрос или задача")
               raise SystemExit(1)
 
+          # Комментарий часто пишут как «/deepseek explain this issue»: в событии
+          # issue_comment есть только текст комментария, поэтому без этих полей
+          # модель видит одну фразу и отвечает «не вижу текста issue» (issue #7).
+          title = os.environ.get("ISSUE_TITLE", "").strip()
+          description = os.environ.get("ISSUE_BODY", "").strip()
+          limit = 6000
+          if len(description) > limit:
+              description = description[:limit] + "\n… (тело issue обрезано)"
+
+          issue_block = ["Issue: " + (title or "(заголовок не передан)")]
+          if description:
+              issue_block.append(description)
+          else:
+              issue_block.append("(тело issue пустое — есть только заголовок)")
+          question = "\n\n".join(issue_block) + "\n\nЗапрос: " + body
+
           payload = {
               "model": os.environ["DEEPSEEK_MODEL"],
               "max_tokens": 2000,
@@ -60,11 +80,13 @@ jobs:
                       "content": (
                           "Ты — coding-агент в GitHub-репозитории "
                           + os.environ["GITHUB_REPOSITORY"]
-                          + " (Python, FastAPI, SQLAlchemy, Alembic, mise). Отвечай по-русски, "
-                          "коротко и по делу, в markdown."
+                          + " (Python, FastAPI, SQLAlchemy, Alembic, mise). Текст issue/PR "
+                          "приложен к запросу. Файлов репозитория в этом чате нет: не ссылайся "
+                          "на код, которого не видел, — если для ответа нужен файл, попроси "
+                          "его фрагмент. Отвечай по-русски, коротко и по делу, в markdown."
                       ),
                   },
-                  {"role": "user", "content": body},
+                  {"role": "user", "content": question},
               ],
           }
 
