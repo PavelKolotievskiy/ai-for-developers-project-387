@@ -3,11 +3,11 @@ name: Агент DeepSeek в комментариях
 # Вызов из комментариев к issue и PR: комментарий, начинающийся с `/deepseek`,
 # уходит в DeepSeek Chat Completions, ответ публикуется комментарием от github-actions[bot].
 #
-#   /deepseek почему в conftest.py фикстура schema синхронная?
+#   /deepseek почему в conftest.py фикстура schema сделана синхронной обёрткой?
 #
-# Команда работает только для владельца репозитория и не реагирует на комментарии
-# ботов (иначе агент отвечал бы сам себе). Review-комментарии в коде секреты не
-# получают, если PR из форка: тогда ответ не получится.
+# Команда работает только для владельца репозитория и не отвечает на комментарии
+# ботов (иначе агент отвечал бы сам себе). У review-комментариев из PR форка секреты
+# не доступны: там ответ не получится.
 on:
   issue_comment:
     types:
@@ -20,10 +20,6 @@ permissions:
   contents: read
   issues: write
   pull-requests: write
-
-concurrency:
-  group: deepseek-comment-${{ github.event.comment.id }}
-  cancel-in-progress: false
 
 jobs:
   deepseek:
@@ -43,7 +39,6 @@ jobs:
       ISSUE_NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
     steps:
       - name: Спросить DeepSeek
-        id: ask
         run: |
           python3 - <<'PY'
           import json
@@ -66,7 +61,7 @@ jobs:
                           "Ты — coding-агент в GitHub-репозитории "
                           + os.environ["GITHUB_REPOSITORY"]
                           + " (Python, FastAPI, SQLAlchemy, Alembic, mise). Отвечай по-русски, "
-                          "коротко и по делу, в markdown. Код помечай языком."
+                          "коротко и по делу, в markdown."
                       ),
                   },
                   {"role": "user", "content": body},
@@ -86,7 +81,8 @@ jobs:
               with urllib.request.urlopen(request, timeout=180) as response:
                   data = json.load(response)
           except urllib.error.HTTPError as error:
-              print("::error::DeepSeek HTTP " + str(error.code) + ": " + error.read().decode("utf-8")[:500])
+              detail = error.read().decode("utf-8")[:500]
+              print("::error::DeepSeek HTTP " + str(error.code) + ": " + detail)
               raise SystemExit(1)
 
           answer = data["choices"][0]["message"]["content"].strip()
@@ -94,21 +90,18 @@ jobs:
 
           with open("answer.md", "w", encoding="utf-8") as handle:
               handle.write(answer)
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("asked=true\n")
           PY
 
       - name: Опубликовать ответ
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ -s answer.md ]; then
-            body=$(cat answer.md)
-          else
-            body="**/deepseek**: агент не ответил. Прогон: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          answer=$(cat answer.md 2>/dev/null)
+          if [ -z "$answer" ]; then
+            answer="агент не ответил — подробности в логе прогона: $RUN_URL"
           fi
-          body="> по команде из [$COMMENT_URL]($COMMENT_URL)
-
-$body"
+          quote=$(printf '> по команде из [%s](%s)\n\n' "$COMMENT_URL" "$COMMENT_URL")
+          body="$quote$answer"
           gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE_NUMBER}/comments" -f body="$body"
