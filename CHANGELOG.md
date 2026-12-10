@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.2](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.1...v0.2.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ci:** передавать заголовок и тело issue агенту /deepseek ([d624e70](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/d624e700cd288f4e4c82861f13e461200ab63ea5)), closes [#7](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/7) [#6](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/6)
+* **mise:** запускать setup на Windows и не падать check без Chromium ([dc9ad55](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/dc9ad55f08778d76ec062ff72ec790c3f6851ac9)), closes [#8](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/8)
+
+
+### Documentation
+
+* описать воркфлоу и deepseek-comment.yml в README ([da28997](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/da28997317d4e76725728ab826561bdbec91f59e))
+* описать воркфлоу и deepseek-comment.yml в README ([baf2ceb](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/baf2cebb59a683a2b37d08e9897e86501fabed5d)), closes [#3](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/3)
+
 ## [0.2.1](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.0...v0.2.1) (2026-12-10)
 
 
