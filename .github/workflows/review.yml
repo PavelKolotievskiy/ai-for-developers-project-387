@@ -9,6 +9,11 @@ name: Независимое авторевью PR
 # Критерии берутся из базовой ветви PR (base.sha), а не из самого PR: иначе PR
 # мог бы ослабить проверку правкой REVIEW.md. Код PR не чекаутится и не
 # исполняется — diff приходит через API.
+#
+# Перед вызовом модели workflow считает уже опубликованные авторевью на PR:
+# после MAX_REVIEWS_PER_PR (переменная репозитория, по умолчанию 10) прогон
+# завершается без обращения к DeepSeek. Так серия пушей не жжёт токены без
+# предела; отменённые и упавшие прогоны счёт не увеличивают.
 on:
   pull_request:
     types:
@@ -52,8 +57,40 @@ jobs:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       DEEPSEEK_BASE_URL: https://api.deepseek.com
       DEEPSEEK_MODEL: deepseek-flash
+      # Предел авторевью на PR: значение задаётся переменной репозитория
+      # (Settings → Secrets and variables → Actions → Variables). Без неё — 10.
+      MAX_REVIEWS_PER_PR: ${{ vars.MAX_REVIEWS_PER_PR || 10 }}
     steps:
+      - name: Проверить предел авторевью на PR
+        id: limit
+        run: |
+          set -euo pipefail
+          if ! [[ "$MAX_REVIEWS_PER_PR" =~ ^[0-9]+$ ]]; then
+            echo "::error::MAX_REVIEWS_PER_PR должен быть целым неотрицательным числом, получено: $MAX_REVIEWS_PER_PR"
+            exit 1
+          fi
+          # Считаем опубликованные авторевью по маркеру в теле: это ровно те
+          # прогоны, которые дошли до модели и оставили отчёт. Отменённые
+          # прогоны и падения до публикации предела не тратят.
+          count=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
+            --jq '[.[] | select((.body // "") | contains("<!-- auto-review -->"))] | length' \
+            | awk '{ total += $1 } END { print total + 0 }')
+          echo "Авторевью на PR #$PR: $count из $MAX_REVIEWS_PER_PR"
+          if [ "$count" -ge "$MAX_REVIEWS_PER_PR" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Предел авторевью на PR исчерпан ($count из $MAX_REVIEWS_PER_PR) — модель не вызывается."
+            {
+              echo "### Авторевью пропущено"
+              echo
+              echo "На PR #$PR уже $count авторевью при пределе $MAX_REVIEWS_PER_PR."
+              echo "Модель не вызывалась; следующие пуши в этот PR тоже не будут ревьюиться, пока предел не поднимут."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Взять критерии из базовой ветви и diff PR
+        if: steps.limit.outputs.skip != 'true'
         run: |
           set -euo pipefail
           if [ -z "$DEEPSEEK_API_KEY" ]; then
@@ -71,6 +108,7 @@ jobs:
           wc -c REVIEW.md pr.diff
 
       - name: Спросить DeepSeek
+        if: steps.limit.outputs.skip != 'true'
         run: |
           python3 - <<'PY'
           import json
@@ -130,45 +168,73 @@ jobs:
 
           payload = {
               "model": os.environ["DEEPSEEK_MODEL"],
-              "max_tokens": 3000,
+              "max_tokens": 6000,
               "messages": [
                   {"role": "system", "content": system},
                   {"role": "user", "content": user},
               ],
           }
 
-          request = urllib.request.Request(
-              os.environ["DEEPSEEK_BASE_URL"] + "/v1/chat/completions",
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"],
-              },
-          )
 
-          try:
-              with urllib.request.urlopen(request, timeout=180) as response:
-                  data = json.load(response)
-          except urllib.error.HTTPError as error:
-              detail = error.read().decode("utf-8")[:500]
-              print("::error::DeepSeek HTTP " + str(error.code) + ": " + detail)
-              raise SystemExit(1)
-          except urllib.error.URLError as error:
-              print("::error::DeepSeek недоступен: " + str(error.reason))
-              raise SystemExit(1)
+          def ask(request_payload):
+              request = urllib.request.Request(
+                  os.environ["DEEPSEEK_BASE_URL"] + "/v1/chat/completions",
+                  data=json.dumps(request_payload).encode("utf-8"),
+                  headers={
+                      "Content-Type": "application/json",
+                      "Authorization": "Bearer " + os.environ["DEEPSEEK_API_KEY"],
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=180) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  detail = error.read().decode("utf-8")[:500]
+                  print("::error::DeepSeek HTTP " + str(error.code) + ": " + detail)
+                  raise SystemExit(1)
+              except urllib.error.URLError as error:
+                  print("::error::DeepSeek недоступен: " + str(error.reason))
+                  raise SystemExit(1)
 
-          answer = (data["choices"][0]["message"].get("content") or "").strip()
+          data = ask(payload)
+          choice = data["choices"][0]
+          answer = (choice["message"].get("content") or "").strip()
+          finish_reason = choice.get("finish_reason")
+          print("токены:", data.get("usage"), "finish_reason:", finish_reason)
+
+          # Reasoning-токены могут съесть max_tokens: тогда content пустой.
+          # Один повтор с большим бюджетом спасает такой ответ; непустой, но
+          # обрезанный ответ не теряем — ниже он уйдёт с пометкой.
           if not answer:
-              print("::error::DeepSeek вернул пустой ответ")
+              print("::warning::ответ пуст — повтор с большим лимитом")
+              payload["max_tokens"] = 8192
+              data = ask(payload)
+              choice = data["choices"][0]
+              answer = (choice["message"].get("content") or "").strip()
+              finish_reason = choice.get("finish_reason")
+              print("токены:", data.get("usage"), "finish_reason:", finish_reason)
+
+          if not answer:
+              print(
+                  "::error::DeepSeek вернул пустой ответ (finish_reason="
+                  + str(finish_reason)
+                  + ")"
+              )
               raise SystemExit(1)
-          print("токены:", data.get("usage"))
+          if finish_reason == "length":
+              print("::warning::ответ модели обрезан по max_tokens")
+              answer += "\n\n> ⚠️ Ответ модели обрезан по лимиту токенов."
 
           footer = (
               "\n\n---\n<sub>Авторевью по [REVIEW.md](https://github.com/"
               + os.environ["REPO"]
-              + "/blob/main/REVIEW.md), шаблон — [PULL_REQUEST_TEMPLATE.md](https://github.com/"
+              + "/blob/"
+              + os.environ["BASE_SHA"]
+              + "/REVIEW.md), шаблон — [PULL_REQUEST_TEMPLATE.md](https://github.com/"
               + os.environ["REPO"]
-              + "/blob/main/.github/PULL_REQUEST_TEMPLATE.md)."
+              + "/blob/"
+              + os.environ["BASE_SHA"]
+              + "/.github/PULL_REQUEST_TEMPLATE.md)."
               + " Коммит: ["
               + os.environ["PR_SHA"][:7]
               + "]("
@@ -181,6 +247,7 @@ jobs:
           PY
 
       - name: Опубликовать ревью
+        if: steps.limit.outputs.skip != 'true'
         run: |
           set -euo pipefail
           test -s review.md
