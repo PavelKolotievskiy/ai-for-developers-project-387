@@ -5,6 +5,7 @@ __all__ = ["__version__"]
 # Версия для запущенного сервиса. Источник версии пакета — pyproject.toml, но прочитать её
 # оттуда в рантайме нельзя: Docker-образ (этап deps) ставит только зависимости, а код
 # запускается из /app по PYTHONPATH, поэтому метаданных установленного пакета в контейнере
-# нет. Обе строки поднимает `mise run release` (scripts/release.py), а tests/test_version.py
+# нет. Строку помечает `x-release-please-version`: релизный PR поднимает версию здесь так же,
+# как в pyproject.toml (extra-files в release-please-config.json), а tests/test_version.py
 # не даёт этим двум местам разъезжаться.
-__version__ = "0.2.3"
+__version__ = "0.2.3"  # x-release-please-version

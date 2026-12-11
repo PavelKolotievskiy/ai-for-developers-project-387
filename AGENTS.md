@@ -33,7 +33,7 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   поднимает образ **без PostgreSQL и без `DATABASE_URL`** (в её логах видно
   `docker run … -e PORT=8080 calendar-slot-code:local`), и без этой опции контейнер умирал
   на alembic, а hexlet-check падал на «dependency app failed to start». Джоба `docker` в CI
-  проверяет оба поведения (#22). **Запасная база — только для такого запуска: в SQLite нет
+  проверяет оба поведения. **Запасная база — только для такого запуска: в SQLite нет
   `EXCLUDE`-ограничения `bookings_no_overlap`, поэтому в продакшене (`MIGRATE_STRICT=true`)
   PostgreSQL обязательна.**
 
@@ -77,27 +77,27 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
   Чтобы push перевыкатывал сервис, человек подключает репозиторий к Render
   (Render GitHub App / Enable auto-sync в Dashboard).
 
-## Релизы
+## Релизы (release-please)
 
-- Релиз выпускает **одна команда**: `mise run release` (`scripts/release.py`). PR в main не
-  создаётся: скрипт читает conventional-коммиты с прошлого тега, поднимает версию в
-  `pyproject.toml` и `app/__init__.py`, дописывает `CHANGELOG.md`, коммитит
-  `chore(release): vX.Y.Z`, ставит тег `vX.Y.Z`, пушит `main` с тегом и создаёт GitHub Release
-  (`gh release create`).
-- Версию решают типы коммитов: `feat` → minor, `fix`/`perf`/`revert` → patch, `!` или
-  `BREAKING CHANGE` → major; до 1.0 major превращается в minor. Типы
-  `chore:`/`docs:`/`test:`/`ci:` релиза не требуют — без `--release-as` команда завершится
-  «нечего выпускать».
-- Флаги: `--dry-run` — только показать план, `--release-as X.Y.Z` — выпустить заданную версию,
-  `--yes` — не спрашивать подтверждение, `--no-check` — не гонять `mise run check` перед
-  релизным коммитом (по умолчанию гоняет и коммитит с `--no-verify`, чтобы не прогонять
-  проверки дважды).
-- Требования: релиз идёт из `main`, дерево чистое, `main` не отстаёт от `origin`; `gh` должен
-  уметь создавать релизы.
-- **release-please удалён** (`release-please.yml`, `release-please-config.json`,
-  `.release-please-manifest.json`): он умел выпускать только через PR в main, а PR от
-  `github-actions[bot]` с июня 2026 требуют ручного одобрения прогонов CI. Источник выпущенной
-  версии — теги `vX.Y.Z` и GitHub Releases.
+- `.github/workflows/release-please.yml` на каждый push в main (и по `workflow_dispatch`)
+  запускает `googleapis/release-please-action@v4`: по conventional-коммитам он решает, какой
+  выпуск (`feat` → minor, `fix` → patch, `!` или `BREAKING CHANGE` → major), и открывает либо
+  обновляет один релизный PR «chore(main): release X.Y.Z» с лейблом `autorelease: pending`.
+  Типы `chore:`/`docs:`/`test:`/`ci:` релиза не требуют — релизный PR от них не появляется.
+- Релизный PR мержит человек: в нём видно CHANGELOG и предложенную версию. Следующий push в
+  main (сам merge-commit) — релиз: тег `vX.Y.Z` и GitHub Release. Workflow PR только создаёт.
+- Настройки — `release-please-config.json` (`release-type: python`, `bump-minor-pre-major`,
+  `extra-files` с `app/__init__.py`) и `.release-please-manifest.json` (текущая версия `0.2.3`).
+  В diff релизного PR попадают `pyproject.toml`, `app/__init__.py` (строка с
+  `# x-release-please-version`), `CHANGELOG.md` и сам manifest.
+- Настройка репозитория: Settings → Actions → General → «Workflow permissions» →
+  «Allow GitHub Actions to create and approve pull requests» — без неё release-please падает
+  на создании PR. В этом репозитории она включена.
+- CI на релизном PR от `github-actions[bot]` висит в `action_required`: прогон одобряют вручную
+  «Approve and run». Это принятое решение: в PR только версия, `CHANGELOG.md` и manifest, а код
+  main уже прошёл `ci.yml`; main без branch protection.
+- Ручного выпуска (`mise run release`, `scripts/release.py`) больше нет: у релиза один
+  источник — release-please.
 - Релиз в main **не деплоит Render** — Render не подписан на события репозитория
   (см. «Деплой на Render»).
 
@@ -150,10 +150,11 @@ FastAPI + SQLAlchemy 2 (async) + Alembic + PostgreSQL; интерфейс — Ji
 - Ruff игнорирует `RUF001/RUF002/RUF003` специально: комментарии и строки на русском,
   тире «–». `B008` — идиома FastAPI `Depends()` в дефолтах. Не «чинить» эти игноры.
 - Версия приложения живёт в **двух** местах: `pyproject.toml` (версия пакета) и
-  `app/__init__.py` (`__version__`). Прочитать версию из
+  `app/__init__.py` (`__version__`, строка с `# x-release-please-version`). Прочитать версию из
   `pyproject.toml` в рантайме нельзя: Docker-образ ставит только зависимости и запускает код из
-  `/app` по `PYTHONPATH`, метаданных установленного пакета в контейнере нет. Обе строки поднимает
-  `mise run release` (`scripts/release.py`), а `tests/test_version.py` не даёт им разъезжаться.
+  `/app` по `PYTHONPATH`, метаданных установленного пакета в контейнере нет. Релизный PR
+  поднимает обе строки (`extra-files` в `release-please-config.json`), а `tests/test_version.py`
+  не даёт им разъезжаться.
 - Сообщения коммитов — **Conventional Commits** с русским текстом: `feat:`, `fix:`
   (можно со скопом: `fix(ci):`), `chore:`, `docs:`, `test:` — как в истории репозитория.
 - **Коммит ссылается на тикет**: каждый коммит указывает номер GitHub-issues —
@@ -174,7 +175,6 @@ mise run e2e-setup      # extra e2e + Chromium: без них фаза Playwrigh
 mise run e2e            # только браузерные проверки (без браузера пропустятся)
 mise run docker-build   # собрать Docker-образ приложения (нужен Docker)
 mise run docker-up      # приложение + PostgreSQL из docker-compose.yml: http://127.0.0.1:1212
-mise run release        # выпустить релиз (версия, CHANGELOG, тег, GitHub Release) — без PR
 mise exec -- python -m pytest tests/test_slots.py            # один файл
 mise exec -- python -m pytest tests/test_slots.py::test_name # один тест
 ```

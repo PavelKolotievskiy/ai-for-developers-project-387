@@ -1,7 +1,7 @@
 PORT ?= 8000
 HOST ?= 0.0.0.0
 
-.PHONY: help setup hooks db docker-build docker-up docker-down migrate dev start test e2e-setup e2e lint format check migrations release
+.PHONY: help setup hooks db docker-build docker-up docker-down migrate dev start test e2e-setup e2e lint format check migrations
 
 help:
 	@echo "setup   - установить зависимости вместе с dev-инструментами"
@@ -20,7 +20,6 @@ help:
 	@echo "format  - форматирование кода"
 	@echo "migrations - поднять и откатить миграции на отдельной базе"
 	@echo "check   - все проверки: lint, test, e2e, migrations (то же делает CI и хук)"
-	@echo "release - выпустить релиз одной командой (без PR в main)"
 
 setup:
 	python -m pip install -e ".[dev]"
@@ -74,6 +73,3 @@ migrations:
 	rm -f migrate-check.db
 
 check: lint test e2e migrations
-
-release:
-	python scripts/release.py

@@ -189,8 +189,8 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
    закрывающего, `Refs #N` у частичного.
 4. Перед коммитом идёт `mise run check` (тот же прогон в хуке `hooks/pre-commit` и в CI):
    красный линтер или падающий тест коммит не пропускает.
-5. Работа попадает в `main`; релиз выпускается отдельной командой `mise run release`
-   (см. «Релизы»). Деплой на Render запускается вручную (см. «Деплой на Render»).
+5. Работа попадает в `main`; release-please по conventional-коммитам собирает релизный PR,
+   его мержит человек (см. «Релизы»). Деплой на Render запускается вручную (см. «Деплой на Render»).
 6. Комментарий `/deepseek <вопрос или задача>` в issue или PR вызывает агента DeepSeek
    (`.github/workflows/deepseek-comment.yml`), ответ публикуется комментарием от
    `github-actions[bot]`. В запрос попадают заголовок и тело issue/PR (пустое тело помечается
@@ -382,27 +382,28 @@ mise run test
 
 ## Релизы
 
-Релиз выпускается одной командой, PR в `main` при этом не создаётся:
+Релизный цикл ведёт release-please (`.github/workflows/release-please.yml`): на каждый push в
+`main` он читает conventional-коммиты и, если накопились невыпущенные изменения, открывает или
+обновляет один релизный PR — «chore(main): release X.Y.Z» с лейблом `autorelease: pending`.
+Тип коммита решает версию: `feat` → minor, `fix` → patch, `!` или `BREAKING CHANGE` → major;
+`chore:`/`docs:`/`test:`/`ci:` релиза не требуют.
 
-```bash
-mise run release               # выпустить релиз и создать GitHub Release
-mise run release -- --dry-run  # только показать, что было бы выпущено
-```
+Релизный PR мержит человек — workflow создаёт PR, но не решает, что выпускать. Push после мержа
+ставит тег `vX.Y.Z` и создаёт GitHub Release. CI на релизном PR от `github-actions[bot]` висит
+в `action_required`: прогон одобряют вручную («Approve and run»); в PR только версия,
+`CHANGELOG.md` и manifest, а код main уже прошёл `ci.yml`. Мерж в main не деплоит Render:
+Render не подписан на события репозитория (см. «Деплой на Render»).
 
-`scripts/release.py` смотрит conventional-коммиты с прошлого тега и решает версию:
-`feat` → minor, `fix`/`perf`/`revert` → patch, `!` или `BREAKING CHANGE` → major (до 1.0
-major превращается в minor); `chore:`/`docs:`/`test:`/`ci:` релиза не требуют. Дальше он
-поднимает версию в `pyproject.toml` и `app/__init__.py`, дописывает `CHANGELOG.md`, коммитит
-`chore(release): vX.Y.Z`, ставит тег, пушит `main` с тегом и создаёт GitHub Release через
-`gh release create`. Перед коммитом скрипт гоняет `mise run check` (отключается флагом
-`--no-check`), флаг `--release-as X.Y.Z` задаёт версию вручную.
+Однократная настройка: в Settings → Actions → General → «Workflow permissions» должна стоять
+галка **Allow GitHub Actions to create and approve pull requests** (в личном аккаунте она
+выключена по умолчанию, и release-please падает на создании PR). В этом репозитории она включена.
 
-Релиз в `main` не деплоит Render: Render не подписан на события репозитория (см. «Деплой на
-Render»).
-
-Версия пакета лежит в `pyproject.toml`, версия запущенного сервиса — в `app/__init__.py`:
-релизный скрипт поднимает обе сразу, а `tests/test_version.py` не даёт им разъезжаться.
-`/healthz` показывает версию сервиса — по ней видно, какой релиз отвечает на запрос.
+Версия пакета лежит в `pyproject.toml`, версия запущенного сервиса — в `app/__init__.py`
+(строка с аннотацией `x-release-please-version`): релизный PR поднимает обе сразу
+(`extra-files` в `release-please-config.json`), `.release-please-manifest.json` хранит версию
+для release-please, а `CHANGELOG.md` он ведёт сам. `tests/test_version.py` не даёт
+`pyproject.toml` и `app/__init__.py` разъезжаться, а `/healthz` показывает версию сервиса —
+по ней видно, какой релиз отвечает на запрос.
 
 ## Структура
 
@@ -434,12 +435,14 @@ tests/                 # тесты логики, сервиса и сквозн
 mise.toml              # версия Python, .venv и задачи проекта
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
 .github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета,
+                       # release-please.yml — релизный PR на изменения в main,
                        # deepseek-comment.yml — ответ агента DeepSeek на /deepseek в комментариях,
                        # triage.yml — автотриаж новых обращений,
                        # review.yml — независимое авторевью PR по REVIEW.md
 REVIEW.md              # критерии ревью: чек-лист для человека и авторевью
 .github/PULL_REQUEST_TEMPLATE.md  # шаблон описания PR: проверки, риск, способ отката
-scripts/release.py           # релиз одной командой: версия, CHANGELOG, тег, GitHub Release
+release-please-config.json    # настройки release-please (release-type: python)
+.release-please-manifest.json # версия, которую release-please считает уже выпущенной
 Makefile               # те же команды без mise
 Dockerfile             # Docker-образ приложения: этап deps + этап runtime (python:3.13-slim)
 docker-entrypoint.sh   # entrypoint образа: alembic upgrade head, потом uvicorn

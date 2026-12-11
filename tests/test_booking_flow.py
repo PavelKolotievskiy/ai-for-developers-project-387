@@ -269,6 +269,6 @@ async def test_footer_shows_the_service_version(client: httpx.AsyncClient) -> No
 
     assert home.status_code == 200
     assert book.status_code == 200
-    # Сравнение с `app.__version__`, а не с hardcoded числом: `mise run release` поднимает версию.
+    # Сравнение с `app.__version__`, а не с hardcoded числом: релизный PR поднимает версию.
     assert f"Версия {app.__version__}" in home.text
     assert f"Версия {app.__version__}" in book.text
