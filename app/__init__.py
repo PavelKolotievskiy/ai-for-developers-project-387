@@ -8,4 +8,4 @@ __all__ = ["__version__"]
 # нет. Строку помечает `x-release-please-version`: релизный PR поднимает версию здесь так же,
 # как в pyproject.toml (extra-files в release-please-config.json), а tests/test_version.py
 # не даёт этим двум местам разъезжаться.
-__version__ = "0.2.3"  # x-release-please-version
+__version__ = "0.3.0"  # x-release-please-version

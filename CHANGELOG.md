@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.0](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.3...v0.3.0) (2026-12-11)
+
+
+### Features
+
+* **release:** выпускать релиз командой без PR в main ([f4e8041](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/f4e8041de3016046ce3bb94b4d4a6e9995310694)), closes [#11](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/11)
+
+
+### Bug Fixes
+
+* **ci:** не терять авторевью на пустом ответе модели ([59b714e](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/59b714eb78f3ad965ea5b44d770d19eb9b448991)), closes [#19](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/19)
+
+
+### Documentation
+
+* описать автотриаж новых обращений в README ([261e028](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/261e02855a602945b2902aec34f9cb7b92aa4038)), closes [#16](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/16)
+* уточнить выключение авторевью через MAX_REVIEWS_PER_PR ([b41e4a4](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/b41e4a4cf930cd7ae1f42daea8b7b2cb6427b7b1)), closes [#19](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/19)
+
 ## [0.2.3](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.2...v0.2.3) (2026-12-10)
 
 
