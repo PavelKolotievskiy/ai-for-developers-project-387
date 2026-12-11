@@ -9,6 +9,11 @@ name: Независимое авторевью PR
 # Критерии берутся из базовой ветви PR (base.sha), а не из самого PR: иначе PR
 # мог бы ослабить проверку правкой REVIEW.md. Код PR не чекаутится и не
 # исполняется — diff приходит через API.
+#
+# Перед вызовом модели workflow считает уже опубликованные авторевью на PR:
+# после MAX_REVIEWS_PER_PR (переменная репозитория, по умолчанию 10) прогон
+# завершается без обращения к DeepSeek. Так серия пушей не жжёт токены без
+# предела; отменённые и упавшие прогоны счёт не увеличивают.
 on:
   pull_request:
     types:
@@ -52,8 +57,40 @@ jobs:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       DEEPSEEK_BASE_URL: https://api.deepseek.com
       DEEPSEEK_MODEL: deepseek-flash
+      # Предел авторевью на PR: значение задаётся переменной репозитория
+      # (Settings → Secrets and variables → Actions → Variables). Без неё — 10.
+      MAX_REVIEWS_PER_PR: ${{ vars.MAX_REVIEWS_PER_PR || 10 }}
     steps:
+      - name: Проверить предел авторевью на PR
+        id: limit
+        run: |
+          set -euo pipefail
+          if ! [[ "$MAX_REVIEWS_PER_PR" =~ ^[0-9]+$ ]]; then
+            echo "::error::MAX_REVIEWS_PER_PR должен быть целым неотрицательным числом, получено: $MAX_REVIEWS_PER_PR"
+            exit 1
+          fi
+          # Считаем опубликованные авторевью по маркеру в теле: это ровно те
+          # прогоны, которые дошли до модели и оставили отчёт. Отменённые
+          # прогоны и падения до публикации предела не тратят.
+          count=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
+            --jq '[.[] | select((.body // "") | contains("<!-- auto-review -->"))] | length' \
+            | awk '{ total += $1 } END { print total + 0 }')
+          echo "Авторевью на PR #$PR: $count из $MAX_REVIEWS_PER_PR"
+          if [ "$count" -ge "$MAX_REVIEWS_PER_PR" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Предел авторевью на PR исчерпан ($count из $MAX_REVIEWS_PER_PR) — модель не вызывается."
+            {
+              echo "### Авторевью пропущено"
+              echo
+              echo "На PR #$PR уже $count авторевью при пределе $MAX_REVIEWS_PER_PR."
+              echo "Модель не вызывалась; следующие пуши в этот PR тоже не будут ревьюиться, пока предел не поднимут."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Взять критерии из базовой ветви и diff PR
+        if: steps.limit.outputs.skip != 'true'
         run: |
           set -euo pipefail
           if [ -z "$DEEPSEEK_API_KEY" ]; then
@@ -71,6 +108,7 @@ jobs:
           wc -c REVIEW.md pr.diff
 
       - name: Спросить DeepSeek
+        if: steps.limit.outputs.skip != 'true'
         run: |
           python3 - <<'PY'
           import json
@@ -181,6 +219,7 @@ jobs:
           PY
 
       - name: Опубликовать ревью
+        if: steps.limit.outputs.skip != 'true'
         run: |
           set -euo pipefail
           test -s review.md
