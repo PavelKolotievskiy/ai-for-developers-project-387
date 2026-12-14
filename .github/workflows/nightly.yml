@@ -1,9 +1,11 @@
-name: Ночная проверка main
+name: Ночные проверки и сбор данных
 
 # Ночной прогон по main: push-события уже проверяет ci.yml, но код в main может
 # «сломаться» и без новых коммитов — протухшие зависимости, удалённый образ
 # postgres:17, обновления runner. Cron '0 3 * * *' — 03:00 UTC, то есть 06:00 МСК:
 # к утру по Москве результат уже есть, а ночью на GitHub Actions меньше нагрузки.
+# Кроме проверок, раз в сутки собираем данные с развёрнутого приложения (джоба
+# monitor): так видно, жив ли стенд и какая версия на нём отвечает.
 on:
   schedule:
     - cron: '0 3 * * *'
@@ -50,3 +52,167 @@ jobs:
 
       - name: Все проверки
         run: mise run check
+
+  # Сбор данных о развёрнутом приложении. Адрес берётся из переменной репозитория
+  # APP_URL (Settings → Secrets and variables → Actions → Variables): стенд меняется
+  # без правки кода, а секретом адрес не является. Срез (статусы, задержки, версия
+  # из /healthz) сохраняется артефактом app-health и сводкой в шапке прогона.
+  monitor:
+    name: Сбор данных о приложении
+    runs-on: ubuntu-latest
+    # Первый запрос к бесплатному инстансу Render после сна может ждать до минуты,
+    # поэтому у /healthz шесть попыток; две страницы — после того как сервис проснулся.
+    timeout-minutes: 15
+    env:
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - name: Проверить, что APP_URL задан
+        id: config
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ]; then
+            echo "::error::Переменная репозитория APP_URL не задана: Settings → Secrets and variables → Actions → Variables → APP_URL (например, https://call-calendar-tkvm.onrender.com)."
+            exit 1
+          fi
+
+      - name: Собрать данные с приложения
+        id: collect
+        if: steps.config.outcome == 'success'
+        run: |
+          set -euo pipefail
+          mkdir -p app-data
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+          from datetime import datetime, timezone
+
+          BASE = os.environ.get("APP_URL", "").rstrip("/")
+          OUT_DIR = "app-data"
+          OUT_FILE = os.path.join(OUT_DIR, "health.json")
+
+
+          def fail(message):
+              print(f"::error::{message}")
+              raise SystemExit(1)
+
+
+          if not BASE.startswith(("http://", "https://")):
+              fail(f"APP_URL должен начинаться с http:// или https://, получено: {BASE!r}")
+
+          os.makedirs(OUT_DIR, exist_ok=True)
+
+
+          def request(path, attempts, timeout):
+              """GET path с повторами: бесплатный инстанс Render просыпается не мгновенно."""
+              url = BASE + path
+              last_error = ""
+              for attempt in range(1, attempts + 1):
+                  started = time.monotonic()
+                  try:
+                      with urllib.request.urlopen(url, timeout=timeout) as response:
+                          body = response.read()
+                          status = response.status
+                  except urllib.error.HTTPError as error:
+                      body = error.read()
+                      status = error.code
+                  except (urllib.error.URLError, TimeoutError, OSError) as error:
+                      last_error = str(error)
+                      if attempt < attempts:
+                          time.sleep(10)
+                      continue
+                  return {
+                      "path": path,
+                      "http_status": status,
+                      "ok": 200 <= status < 300,
+                      "latency_ms": round((time.monotonic() - started) * 1000),
+                      "bytes": len(body),
+                      "attempt": attempt,
+                      "body": body,
+                  }
+              return {
+                  "path": path,
+                  "http_status": None,
+                  "ok": False,
+                  "latency_ms": None,
+                  "bytes": 0,
+                  "attempt": attempts,
+                  "error": last_error,
+                  "body": b"",
+              }
+
+
+          # /healthz проверяет и HTTP, и базу; первым запросом будим заснувший инстанс.
+          healthz = request("/healthz", attempts=6, timeout=60)
+          healthz_body = healthz.pop("body")
+          healthz_data = {}
+          if healthz_body:
+              try:
+                  healthz_data = json.loads(healthz_body.decode("utf-8"))
+              except (UnicodeDecodeError, json.JSONDecodeError):
+                  healthz_data = {}
+          healthz["details"] = healthz_data
+
+          checks = [healthz]
+          if healthz["ok"]:
+              # Остальные страницы — только если сервис уже проснулся.
+              for path in ("/", "/book"):
+                  check = request(path, attempts=1, timeout=30)
+                  check.pop("body")
+                  checks.append(check)
+
+          ok = healthz["ok"] and healthz_data.get("status") == "ok" and all(c["ok"] for c in checks)
+
+          collected = {
+              "collected_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "app_url": BASE,
+              "ok": ok,
+              "checks": checks,
+          }
+
+          with open(OUT_FILE, "w", encoding="utf-8") as handle:
+              json.dump(collected, handle, ensure_ascii=False, indent=2)
+              handle.write("\n")
+          print(json.dumps(collected, ensure_ascii=False, indent=2))
+
+          # Сводка в шапку прогона: статусы, задержки и версия видны без скачивания артефакта.
+          lines = [
+              f"### Данные о приложении — {collected['collected_at']}",
+              "",
+              f"- Адрес: {BASE}",
+              f"- Версия из /healthz: {healthz_data.get('version', '—')}",
+              "",
+              "| Проверка | HTTP | Время | Размер |",
+              "| --- | --- | --- | --- |",
+          ]
+          for check in checks:
+              latency = f"{check['latency_ms']} мс" if check["latency_ms"] is not None else "—"
+              lines.append(
+                  f"| `{check['path']}` | {check['http_status'] or '—'} | {latency} | {check['bytes']} Б |"
+              )
+          lines.append("")
+          lines.append(
+              "Данные сохранены в артефакте `app-health`."
+              if ok
+              else "Сбор данных: приложение ответило не полностью."
+          )
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as handle:
+                  handle.write("\n".join(lines) + "\n")
+
+          if not ok:
+              fail(
+                  "Приложение по адресу APP_URL отвечает не полностью — смотри сводку прогона и артефакт app-health."
+              )
+          PY
+
+      - name: Загрузить данные артефактом
+        if: always() && steps.collect.outcome != 'skipped'
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-health
+          path: app-data/
+          if-no-files-found: error

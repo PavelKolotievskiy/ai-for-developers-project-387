@@ -148,6 +148,12 @@ RENDER_API_KEY <значение>`), поэтому `opencode mcp list` може
 `call-calendar-tkvm` и PostgreSQL `call-calendar-db-tkvm` из синки Blueprint
 `call-calendar`). Проверка живости — `GET /healthz`.
 
+Адрес для сбора данных задан переменной репозитория `APP_URL` (Settings → Secrets and
+variables → Actions → Variables). Ночной workflow `.github/workflows/nightly.yml` раз в
+сутки (06:00 МСК, плюс ручной запуск) собирает с этого адреса `/healthz` (статус и версию),
+главную и `/book` и складывает срез — HTTP-статусы, задержки, размеры — артефактом
+`app-health`; сводка пишется в шапку прогона. Стенд меняется сменой переменной, без правки кода.
+
 Push в `main` сам по себе ничего не деплоит: Render не подписан на события репозитория
 (webhook в GitHub только у Хекслета), поэтому деплой запускают вручную — Manual deploy в
 Dashboard или MCP-инструмент `trigger_deploy`. Автоматический деплой по push появится
@@ -436,6 +442,7 @@ mise.toml              # версия Python, .venv и задачи проект
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
 .github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета,
                        # release-please.yml — релизный PR на изменения в main,
+                       # nightly.yml — ночные проверки и сбор данных о приложении (APP_URL),
                        # deepseek-comment.yml — ответ агента DeepSeek на /deepseek в комментариях,
                        # triage.yml — автотриаж новых обращений,
                        # review.yml — независимое авторевью PR по REVIEW.md
