@@ -182,6 +182,13 @@ issue, включая закрытые; на повторе существующ
 существующих issue и создание новой вынесены в отдельный идемпотентный шаг, чтобы
 повторный запуск не зависел от формулировки модели.
 
+Проверка на помеченном учебном примере: [прогон 49758675963](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/actions/runs/49758675963)
+создал issue [#33](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/33),
+а [повторный прогон 49758944671](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/actions/runs/49758944671)
+нашёл её по маркеру и не создал дубль. Вывод агента (`agent-answer.md`) и результат
+сверки (`sync-result.json`: `created` → `existing`) лежат в артефакте `audit-report`
+обоих прогонов.
+
 Push в `main` сам по себе ничего не деплоит: Render не подписан на события репозитория
 (webhook в GitHub только у Хекслета), поэтому деплой запускают вручную — Manual deploy в
 Dashboard или MCP-инструмент `trigger_deploy`. Автоматический деплой по push появится
