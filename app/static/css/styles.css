@@ -120,6 +120,7 @@ h2 {
 }
 
 .cards,
+.day-schedule,
 .steps,
 .free-time,
 .windows {
@@ -152,6 +153,66 @@ h2 {
 .card h3 {
   margin: 0 0 6px;
   font-size: 18px;
+}
+
+/* «Свободное время сегодня»: строка Формата и подписанные промежутки трёх состояний. */
+.day-format {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.day-format h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
+.day-state {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 8px;
+  font-size: 15px;
+}
+
+.day-state-label {
+  font-weight: 600;
+}
+
+.day-state-free .day-state-label {
+  color: var(--accent-dark);
+}
+
+.day-state-unavailable .day-state-label {
+  color: var(--muted);
+}
+
+.day-intervals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.day-interval {
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+a.day-interval {
+  border-color: var(--accent);
+  background: #eef3fe;
+}
+
+a.day-interval:hover {
+  color: #fff;
+  background: var(--accent);
+  text-decoration: none;
 }
 
 .progress {

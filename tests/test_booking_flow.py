@@ -3,15 +3,41 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from collections.abc import Callable, Iterator
+from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 
 import app
+from app.config import get_settings
+from app.time_utils import weekday_name
 
 SLOT_LINK_RE = re.compile(r'href="(/book/confirm\?[^"]+)"')
+DAY_SECTION_RE = re.compile(r'<section class="day-schedule">(.*?)</section>', re.S)
+DAY_ROW_RE = re.compile(r'<article class="day-format">(.*?)</article>', re.S)
+DAY_STATE_RE = re.compile(
+    r'<div class="day-state day-state-(free|occupied|unavailable)">(.*?)</div>', re.S
+)
+
+
+def _day_section(page: str) -> str:
+    match = DAY_SECTION_RE.search(page)
+    assert match is not None, "На главной нет секции «Свободное время сегодня»"
+    return match.group(1)
+
+
+def _day_rows(page: str) -> list[str]:
+    return DAY_ROW_RE.findall(_day_section(page))
+
+
+def _day_states(row: str) -> dict[str, str]:
+    """Промежутки строки Формата по состояниям: у каждого состояния свой блок."""
+    return {state: body for state, body in DAY_STATE_RE.findall(row)}
+
+
+def _starts_at(today: date, hour: int, minute: int) -> datetime:
+    return datetime.combine(today, time(hour, minute), tzinfo=UTC)
 
 
 async def _bookable_slot(client: httpx.AsyncClient, slug: str, *, today: date) -> dict[str, str]:
@@ -83,6 +109,153 @@ async def test_landing_page_hides_other_guests_bookings(
     assert response.status_code == 200
     assert "Олег Скрытый" not in response.text
     assert 'class="upcoming"' not in response.text
+
+
+async def test_landing_page_shows_the_day_schedule_between_cards_and_next_time(
+    client: httpx.AsyncClient, today: date
+) -> None:
+    response = await client.get("/")
+
+    assert response.status_code == 200
+    page = response.text
+    assert (
+        page.index("Форматы звонка")
+        < page.index("Свободное время сегодня")
+        < page.index("Ближайшее свободное время")
+    )
+    section = _day_section(page)
+    assert "Звонок на 15 минут" in section
+    assert "Звонок на 30 минут" in section
+    assert today.strftime("%d.%m.%Y") in section
+    assert weekday_name(today) in section
+    assert get_settings().timezone in section
+    assert f"/book/calendar?event_type=meeting15&date={today.isoformat()}" in section
+    assert f"/book/calendar?event_type=meeting30&date={today.isoformat()}" in section
+    rows = _day_rows(page)
+    assert len(rows) == 2
+    for row in rows:
+        states = _day_states(row)
+        # «Сейчас» — 10:00, запас — 30 минут: раньше 10:30 свободного быть не может.
+        assert "09:00" not in states["free"]
+        assert "10:30–12:00" in states["free"]
+        # Недоступное время — не ссылка, а подписанный промежуток.
+        assert '<span class="day-interval">09:00–10:30</span>' in states["unavailable"]
+
+
+async def test_landing_page_shows_occupied_time_without_guest_details(
+    client: httpx.AsyncClient, today: date, guest_vocabulary: Callable[[str], None]
+) -> None:
+    booked = await client.post(
+        "/book",
+        data={
+            "event_type": "meeting15",
+            "starts_at": _starts_at(today, 11, 20).isoformat(),
+            "guest_name": "Секретный Гость",
+            "guest_email": "secret@example.com",
+        },
+    )
+    assert booked.status_code == 200
+
+    page = (await client.get("/")).text
+
+    for row in _day_rows(page):
+        states = _day_states(row)
+        assert "11:20–11:35" in states["occupied"]
+        assert "<a" not in states["occupied"]
+    assert "Секретный Гость" not in page
+    assert "secret@example.com" not in page
+    assert re.search(r'href="/book/[0-9a-f-]{36}"', page) is None
+    guest_vocabulary(page)
+
+
+async def test_landing_page_shows_a_short_free_gap_only_for_the_short_format(
+    client: httpx.AsyncClient, today: date
+) -> None:
+    booked = await client.post(
+        "/book",
+        data={
+            "event_type": "meeting15",
+            "starts_at": _starts_at(today, 11, 20).isoformat(),
+            "guest_name": "Гость Проверка",
+            "guest_email": "check@example.com",
+        },
+    )
+    assert booked.status_code == 200
+
+    rows = _day_rows((await client.get("/")).text)
+    short_row = next(row for row in rows if "Звонок на 15 минут" in row)
+    long_row = next(row for row in rows if "Звонок на 30 минут" in row)
+
+    short_states = _day_states(short_row)
+    long_states = _day_states(long_row)
+    # Занятость — свойство дня, а не Формата.
+    assert "11:20–11:35" in short_states["occupied"]
+    assert "11:20–11:35" in long_states["occupied"]
+    # Короткий промежуток помещается только в короткий Формат.
+    assert "11:35–12:00" in short_states["free"]
+    assert re.search(
+        r'<a[^>]*class="day-interval"[^>]*>\s*11:35–12:00</a>', short_states["free"], re.S
+    )
+    assert "11:35–12:00" not in long_states.get("free", "")
+    assert "11:35–12:00" in long_states["unavailable"]
+
+
+async def test_landing_page_shows_the_empty_day_on_a_weekend(
+    client: httpx.AsyncClient, clock_at: Callable[[datetime], Iterator[datetime]]
+) -> None:
+    with clock_at(datetime(2026, 12, 12, 10, 0, tzinfo=UTC)):
+        page = (await client.get("/")).text
+
+    section = _day_section(page)
+    assert "на сегодня свободного времени нет" in section
+    assert "Занято" not in section
+    assert "Недоступно" not in section
+    # В выходной у Форматов нет ни одного подписанного состояния.
+    assert all(_day_states(row) == {} for row in _day_rows(page))
+
+
+async def test_landing_page_evening_marks_the_burned_windows_unavailable(
+    client: httpx.AsyncClient, clock_at: Callable[[datetime], Iterator[datetime]]
+) -> None:
+    with clock_at(datetime(2026, 12, 10, 17, 45, tzinfo=UTC)):
+        page = (await client.get("/")).text
+
+    section = _day_section(page)
+    assert "Недоступно" in section
+    assert "Занято" not in section
+    assert "на сегодня свободного времени нет" in section
+    assert '<a class="day-interval"' not in section
+    for row in _day_rows(page):
+        states = _day_states(row)
+        assert "free" not in states
+        assert "occupied" not in states
+        assert "14:00–18:00" in states["unavailable"]
+
+
+async def test_landing_page_hides_a_retired_format(
+    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+) -> None:
+    retired = await owner_client.post("/owner/formats/meeting30/sale", data={"on_sale": "0"})
+    assert retired.status_code == 200
+
+    page = (await client.get("/")).text
+
+    assert "Звонок на 30 минут" not in page
+    assert "event_type=meeting30" not in page
+    assert "Звонок на 15 минут" in page
+
+
+async def test_landing_page_without_formats_hides_the_day_schedule(
+    client: httpx.AsyncClient, owner_client: httpx.AsyncClient
+) -> None:
+    for slug in ("meeting15", "meeting30"):
+        retired = await owner_client.post(f"/owner/formats/{slug}/sale", data={"on_sale": "0"})
+        assert retired.status_code == 200
+
+    page = (await client.get("/")).text
+
+    assert "Свободное время сегодня" not in page
+    assert "Форматы звонка ещё не настроены" in page
 
 
 async def test_visitor_pages_drop_the_retired_vocabulary(
