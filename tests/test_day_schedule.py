@@ -32,18 +32,20 @@ def _at(hour: int, minute: int) -> datetime:
 def _layout(
     *,
     day: date = DAY,
+    rules: list[Rule] | None = None,
     duration: int = 15,
     bookings: list[Span] | None = None,
+    options: SlotOptions = OPTIONS,
     now: datetime = NOW,
 ):
     return layout_day(
         day=day,
-        rules=RULES,
+        rules=rules or RULES,
         duration_minutes=duration,
         tz=TZ,
         horizon_days=HORIZON_DAYS,
         bookings=bookings or [],
-        options=OPTIONS,
+        options=options,
         now=now,
     )
 
@@ -85,6 +87,43 @@ def test_short_format_fits_where_long_format_does_not() -> None:
         (item.state, item.starts_at, item.ends_at) for item in long if item.starts_at >= _at(11, 35)
     ]
     assert long_after_booking == [(UNAVAILABLE, _at(11, 35), _at(12, 0))]
+
+
+def test_free_intervals_never_cover_an_occupied_span() -> None:
+    """Свободный промежуток не может накрыть Запись при несовпадении шага и длительности."""
+    rules = [Rule(weekday=DAY.weekday(), starts_at=time(9, 0), ends_at=time(11, 0))]
+    booking = Span(_at(9, 5), _at(9, 10))
+
+    intervals = _layout(
+        rules=rules,
+        duration=5,
+        bookings=[booking],
+        options=SlotOptions(step_minutes=10, lead_minutes=30),
+        now=datetime(2026, 12, 10, 8, 0, tzinfo=UTC),
+    )
+
+    occupied = [item for item in intervals if item.state == OCCUPIED]
+    free = [item for item in intervals if item.state == FREE]
+    assert occupied == [DayInterval(_at(9, 5), _at(9, 10), OCCUPIED)]
+    assert free == [
+        DayInterval(_at(9, 0), _at(9, 5), FREE),
+        DayInterval(_at(9, 10), _at(10, 55), FREE),
+    ]
+
+
+def test_a_format_shorter_than_the_grid_step_does_not_hide_a_booking() -> None:
+    """Формат в 1 минуту при шаге 5 не должен «проглатывать» Запись 10:32–10:33."""
+    booking = Span(_at(10, 32), _at(10, 33))
+
+    intervals = _layout(duration=1, bookings=[booking])
+
+    assert [item for item in intervals if item.state == OCCUPIED] == [
+        DayInterval(_at(10, 32), _at(10, 33), OCCUPIED)
+    ]
+    assert [item for item in intervals if item.state == FREE] == [
+        DayInterval(_at(10, 30), _at(10, 32), FREE),
+        DayInterval(_at(10, 33), _at(11, 56), FREE),
+    ]
 
 
 def test_day_without_availability_has_no_intervals() -> None:

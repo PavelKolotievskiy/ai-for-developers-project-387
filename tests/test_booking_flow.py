@@ -161,6 +161,7 @@ async def test_landing_page_shows_occupied_time_without_guest_details(
     for row in _day_rows(page):
         states = _day_states(row)
         assert "11:20–11:35" in states["occupied"]
+        assert "<a" not in states["occupied"]
     assert "Секретный Гость" not in page
     assert "secret@example.com" not in page
     assert re.search(r'href="/book/[0-9a-f-]{36}"', page) is None

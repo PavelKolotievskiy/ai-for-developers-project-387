@@ -133,6 +133,34 @@ def _occupied_intervals(
     return _merge(intervals)
 
 
+def _subtract(
+    intervals: Sequence[DayInterval], blockers: Sequence[DayInterval]
+) -> list[DayInterval]:
+    """Вырезает из промежутков пересечения с блокерами.
+
+    Занятая Запись может попасть внутрь свободного промежутка, если шаг сетки не
+    совпадает с длительностью Формата: `find_free_slots` уже не предлагает старты,
+    пересекающие Запись, но склейка соседних начал по шагу всё равно проходит через
+    занятое время. После вычитания свободный промежуток не накрывает «Занято».
+    """
+    result: list[DayInterval] = []
+    for interval in intervals:
+        pieces = [interval]
+        for blocker in blockers:
+            next_pieces: list[DayInterval] = []
+            for piece in pieces:
+                if blocker.ends_at <= piece.starts_at or blocker.starts_at >= piece.ends_at:
+                    next_pieces.append(piece)
+                    continue
+                if piece.starts_at < blocker.starts_at:
+                    next_pieces.append(DayInterval(piece.starts_at, blocker.starts_at, piece.state))
+                if blocker.ends_at < piece.ends_at:
+                    next_pieces.append(DayInterval(blocker.ends_at, piece.ends_at, piece.state))
+            pieces = next_pieces
+        result.extend(pieces)
+    return result
+
+
 def _unavailable_intervals(
     windows: Sequence[DayWindow], taken: Sequence[DayInterval]
 ) -> list[DayInterval]:
@@ -192,11 +220,14 @@ def layout_day(
         options=options,
         now=moment,
     )
-    free = _free_intervals(slots, duration_minutes, step_minutes=options.step_minutes)
     occupied = _occupied_intervals(
         windows,
         bookings,
         earliest_start=moment + timedelta(minutes=options.lead_minutes),
+    )
+    free = _subtract(
+        _free_intervals(slots, duration_minutes, step_minutes=options.step_minutes),
+        occupied,
     )
     unavailable = _unavailable_intervals(windows, [*free, *occupied])
     return tuple(_merge([*free, *occupied, *unavailable]))
