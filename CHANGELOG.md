@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.4.0...v0.4.1) (2026-12-16)
+
+
+### Documentation
+
+* добавить ссылки на проверку автоаудита ([a8d0140](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/a8d0140105fa71adf919632610a890beb6440dad)), closes [#25](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/25)
+
 ## [0.4.0](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
