@@ -220,15 +220,22 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
 
 Новые обращения размечает workflow `.github/workflows/triage.yml`: на события `issues`
 (`opened`, `reopened`) тикет получает `needs-triage`. Тикет с любым из пяти канонических
-лейблов (`docs/agents/triage-labels.md`) workflow пропускает — в логе «автотриаж пропускает».
-Обращения ботов и PR не триажатся: для GitHub PR — не issues (`docs/agents/issue-tracker.md`,
-«Pull requests as a triage surface»).
+лейблов (`docs/agents/triage-labels.md`) workflow пропускает целиком — в логе «автотриаж
+пропускает». Обращения ботов и PR не триажатся: для GitHub PR — не issues
+(`docs/agents/issue-tracker.md`, «Pull requests as a triage surface»).
 
-Права минимальные: `GITHUB_TOKEN` только `issues: write`; checkout, секреты и сторонние actions
-не используются. Workflow только добавляет `needs-triage` — не комментирует, не закрывает и не
-меняет тело тикета, поэтому идемпотентен; `timeout-minutes: 5`, конкурентность по номеру issue.
-Лейбл создаётся при первом прогоне, если его ещё нет, а для события `issues` GitHub берёт
-workflow из ветки по умолчанию (`main`).
+Если автор обращения доверенный (`OWNER`, `MEMBER` или `COLLABORATOR`), после метки
+запускается джоба разбора: она чекаутит репозиторий, ставит mise и зависимости, OpenCode
+с моделью DeepSeek и поручает агенту сопоставить запрос с кодом. Агент читает `AGENTS.md`,
+`docs/agents/*`, `GLOSSARY.md` и код, а комментарием публикует разбор: что уже есть в коде,
+чего не хватает, какие вопросы есть к автору и какой лейбл триажа рекомендует. Метки агент
+не меняет — решение остаётся за мейнтейнером. Автор не из доверенных получает только
+`needs-triage`: LLM и чтение кода для такого обращения не запускаются.
+
+Права: `contents: read` и `issues: write`; секрет — только `DEEPSEEK_API_KEY` в джобе
+разбора. Метка ставится за 5 минут, разбор — за 30; `concurrency` по номеру issue
+(`cancel-in-progress: true`). Лейбл создаётся при первом прогоне, если его ещё нет, а для
+события `issues` GitHub берёт workflow из ветки по умолчанию (`main`).
 
 ### Авторевью пул-реквестов
 
@@ -486,7 +493,7 @@ hooks/pre-commit       # git-хук: вызывает mise run check перед 
                        # release-please.yml — релизный PR на изменения в main,
                        # nightly.yml — ночные проверки и сбор данных о приложении (APP_URL),
                        # deepseek-comment.yml — агент OpenCode/DeepSeek по /deepseek в комментариях,
-                       # triage.yml — автотриаж новых обращений,
+                       # triage.yml — автотриаж и разбор новых обращений агентом,
                        # review.yml — независимое авторевью PR по REVIEW.md
 REVIEW.md              # критерии ревью: чек-лист для человека и авторевью
 .github/PULL_REQUEST_TEMPLATE.md  # шаблон описания PR: проверки, риск, способ отката
