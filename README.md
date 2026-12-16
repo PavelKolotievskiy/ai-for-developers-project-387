@@ -207,13 +207,11 @@ PostgreSQL), ни в `render.yaml` (там нет `disk`). Поэтому он �
    красный линтер или падающий тест коммит не пропускает.
 5. Работа попадает в `main`; release-please по conventional-коммитам собирает релизный PR,
    его мержит человек (см. «Релизы»). Деплой на Render запускается вручную (см. «Деплой на Render»).
-6. Комментарий `/deepseek <вопрос или задача>` в issue или PR вызывает агента DeepSeek
-   (`.github/workflows/deepseek-comment.yml`), ответ публикуется комментарием от
-   `github-actions[bot]`. В запрос попадают заголовок и тело issue/PR (пустое тело помечается
-   отдельной строкой) — без них `/deepseek explain this issue` видел только фразу и отвечал
-   «не вижу текста issue» (#7); файлов репозитория у агента нет, код он не читает. Команда
-   работает только для владельца репозитория и не отвечает на
-   комментарии ботов; у review-комментариев из форка секреты недоступны, поэтому ответа не будет.
+6. Комментарий `/deepseek <вопрос или задача>` в issue или PR запускает агента OpenCode с
+   моделью DeepSeek (`.github/workflows/deepseek-comment.yml`). Агент получает checkout
+   репозитория, `AGENTS.md`, `docs/agents` и скиллы из `.opencode/skills`, может запускать
+   команды проекта; финальный ответ публикуется комментарием от `github-actions[bot]`.
+   Подробности — в разделе «Агент DeepSeek по команде /deepseek».
 7. PR получает независимое авторевью (`.github/workflows/review.yml`): критерии — из
    `REVIEW.md`, ответ — комментарий «Вердикт → Проверки → Риск → Способ отката». Шаблон
    описания PR — `.github/PULL_REQUEST_TEMPLATE.md`.
@@ -257,6 +255,39 @@ Draft пропускается до `ready_for_review`. PR из форка пр�
 по умолчанию 10 — прогон завершается зелёным, пишет предупреждение в summary и не
 обращается к DeepSeek. Отменённые и упавшие прогоны счёт не увеличивают. `0` выключает
 авторевью; поднять предел: `gh variable set MAX_REVIEWS_PER_PR --body 20`.
+
+### Агент DeepSeek по команде /deepseek
+
+Команда `/deepseek <вопрос или задача>` в комментарии к issue или PR запускает агента
+OpenCode на чистом раннере (`.github/workflows/deepseek-comment.yml`). Воркфлоу делает
+checkout репозитория, ставит mise и зависимости (`mise run setup`), OpenCode закреплённой
+версии и запускает агента с моделью DeepSeek `deepseek/deepseek-flash`.
+Агент видит код, `AGENTS.md`, `docs/agents/*`, скиллы `to-spec`, `to-tickets` и
+`implement-spec` из `.opencode/skills`, а также может запускать команды проекта, включая
+`mise run check` и `gh` с токеном репозитория, поэтому видит трекер
+`PavelKolotievskiy/ai-for-developers-project-387`.
+
+- **События:** `issue_comment` (`created`) и `pull_request_review_comment` (`created`).
+  Команда срабатывает только для владельца репозитория и не отвечает на комментарии ботов;
+  у review-комментариев из форка секреты недоступны, поэтому ответа не будет.
+- **Модель:** DeepSeek через встроенного провайдера OpenCode —
+  `deepseek/deepseek-flash` (модель API `deepseek-flash`).
+- **Где смотреть результаты:** финальный ответ публикуется комментарием от
+  `github-actions[bot]` в том же issue или PR со ссылкой на исходный комментарий. Шаги и
+  лог прогона — на странице Actions; если агент не ответил, комментарий ведёт на неё.
+- **Сессии:** полные сессии агента не публикуются. OpenCode запускается с `--archived`,
+  транскрипт остаётся на раннере и исчезает вместе с ним; в репозиторий и комментарий
+  попадает только финальный ответ, в лог Actions — вывод шага.
+- **Права:** `contents: read`, `issues: write`, `pull-requests: write`. Агент читает код и
+  запускает команды, но не может пушить, создавать ветки и PR: если для задачи нужны
+  правки, он описывает их и план.
+- **Ограничения:** `timeout-minutes: 30`; `concurrency` по номеру issue/PR с
+  `cancel-in-progress: false` — следующий `/deepseek` по тому же тикету ждёт окончания
+  текущего, а не отменяет его.
+
+В запрос попадают заголовок и тело issue/PR (пустое тело помечается отдельной строкой) —
+без них `/deepseek explain this issue` видел только фразу и отвечал «не вижу текста issue»
+(#7). Текст обращения и комментария считается недоверенными данными.
 
 ## Проверки
 
@@ -449,11 +480,12 @@ app/
 alembic/versions/      # миграции
 tests/                 # тесты логики, сервиса и сквозной сценарий
 mise.toml              # версия Python, .venv и задачи проекта
+.opencode/skills/      # скиллы агента /deepseek: to-spec, to-tickets, implement-spec
 hooks/pre-commit       # git-хук: вызывает mise run check перед коммитом
 .github/workflows/     # ci.yml — проверки на каждый push, hexlet-check.yml — тесты Хекслета,
                        # release-please.yml — релизный PR на изменения в main,
                        # nightly.yml — ночные проверки и сбор данных о приложении (APP_URL),
-                       # deepseek-comment.yml — ответ агента DeepSeek на /deepseek в комментариях,
+                       # deepseek-comment.yml — агент OpenCode/DeepSeek по /deepseek в комментариях,
                        # triage.yml — автотриаж новых обращений,
                        # review.yml — независимое авторевью PR по REVIEW.md
 REVIEW.md              # критерии ревью: чек-лист для человека и авторевью
