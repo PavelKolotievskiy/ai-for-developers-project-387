@@ -10,10 +10,13 @@ name: Независимое авторевью PR
 # мог бы ослабить проверку правкой REVIEW.md. Код PR не чекаутится и не
 # исполняется — diff приходит через API.
 #
-# Перед вызовом модели workflow считает уже опубликованные авторевью на PR:
-# после MAX_REVIEWS_PER_PR (переменная репозитория, по умолчанию 10) прогон
-# завершается без обращения к DeepSeek. Так серия пушей не жжёт токены без
-# предела; отменённые и упавшие прогоны счёт не увеличивают.
+# Перед вызовом модели workflow проверяет общий лимит запусков агента на PR.
+# Лимит общий с командой /deepseek (deepseek-comment.yml): попытка резервируется
+# служебным комментарием до обращения к модели, поэтому отменённые, упавшие по
+# тайм-ауту и перезапущенные (Re-run) прогоны тоже расходуют лимит. После
+# исчерпания модель не вызывается, а отдельный шаг публикует limit_exhausted,
+# SHA и ссылку на лог. Для остальных остановок различаются тайм-аут, сбой
+# подготовки и ошибка агента.
 on:
   pull_request:
     types:
@@ -23,7 +26,8 @@ on:
       - ready_for_review
 
 # Права минимальные: contents: read — diff и REVIEW.md; pull-requests: write —
-# комментарий-ревью. Секрет только DEEPSEEK_API_KEY.
+# комментарий-ревью и служебные комментарии о лимите/остановке. Секрет только
+# DEEPSEEK_API_KEY.
 permissions:
   contents: read
   pull-requests: write
@@ -57,40 +61,45 @@ jobs:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
       DEEPSEEK_BASE_URL: https://api.deepseek.com
       DEEPSEEK_MODEL: deepseek-flash
-      # Предел авторевью на PR: значение задаётся переменной репозитория
-      # (Settings → Secrets and variables → Actions → Variables). Без неё — 10.
-      MAX_REVIEWS_PER_PR: ${{ vars.MAX_REVIEWS_PER_PR || 10 }}
+      # Общий предел запусков агента на PR (авторевью и /deepseek): значение
+      # задаётся переменной репозитория. Старое имя MAX_REVIEWS_PER_PR ещё
+      # поддерживается как запасное; без обеих переменных действует 10.
+      MAX_AGENT_RUNS_PER_PR: ${{ vars.MAX_AGENT_RUNS_PER_PR || vars.MAX_REVIEWS_PER_PR || 10 }}
+      AGENT_KIND: auto-review
     steps:
-      - name: Проверить предел авторевью на PR
+      - name: Проверить лимит запусков агента
         id: limit
         run: |
           set -euo pipefail
-          if ! [[ "$MAX_REVIEWS_PER_PR" =~ ^[0-9]+$ ]]; then
-            echo "::error::MAX_REVIEWS_PER_PR должен быть целым неотрицательным числом, получено: $MAX_REVIEWS_PER_PR"
+          if ! [[ "$MAX_AGENT_RUNS_PER_PR" =~ ^[0-9]+$ ]]; then
+            echo "::error::MAX_AGENT_RUNS_PER_PR должен быть целым неотрицательным числом, получено: $MAX_AGENT_RUNS_PER_PR"
             exit 1
           fi
-          # Считаем опубликованные авторевью по маркеру в теле: это ровно те
-          # прогоны, которые дошли до модели и оставили отчёт. Отменённые
-          # прогоны и падения до публикации предела не тратят.
-          count=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
-            --jq '[.[] | select((.body // "") | contains("<!-- auto-review -->"))] | length' \
+          # Считаем попытки запуска агента, а не опубликованные ревью. Маркер
+          # <!-- agent-run --> ставится служебным комментарием до вызова модели,
+          # поэтому отменённые, завершившиеся по тайм-ауту и перезапущенные
+          # прогоны тоже уже учтены. Комментарии других авторов не считаем:
+          # иначе любой мог бы подделать маркер и исчерпать лимит.
+          count=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- agent-run -->")))] | length' \
             | awk '{ total += $1 } END { print total + 0 }')
-          echo "Авторевью на PR #$PR: $count из $MAX_REVIEWS_PER_PR"
-          if [ "$count" -ge "$MAX_REVIEWS_PER_PR" ]; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::Предел авторевью на PR исчерпан ($count из $MAX_REVIEWS_PER_PR) — модель не вызывается."
+          echo "Запусков агента на PR #$PR: $count из $MAX_AGENT_RUNS_PER_PR"
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "limit_exhausted=false" >> "$GITHUB_OUTPUT"
+          if [ "$count" -ge "$MAX_AGENT_RUNS_PER_PR" ]; then
+            echo "limit_exhausted=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Лимит запусков агента на PR исчерпан ($count из $MAX_AGENT_RUNS_PER_PR) — модель не вызывается."
             {
               echo "### Авторевью пропущено"
               echo
-              echo "На PR #$PR уже $count авторевью при пределе $MAX_REVIEWS_PER_PR."
-              echo "Модель не вызывалась; следующие пуши в этот PR тоже не будут ревьюиться, пока предел не поднимут."
+              echo "На PR #$PR уже $count запусков агента при пределе $MAX_AGENT_RUNS_PER_PR."
+              echo "Модель не вызывался; подробности — в отдельном комментарии с маркером limit_exhausted."
             } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Взять критерии из базовой ветви и diff PR
-        if: steps.limit.outputs.skip != 'true'
+        id: prepare
+        if: steps.limit.outputs.limit_exhausted != 'true'
         run: |
           set -euo pipefail
           if [ -z "$DEEPSEEK_API_KEY" ]; then
@@ -107,12 +116,53 @@ jobs:
           gh pr diff "$PR" --repo "$REPO" > pr.diff
           wc -c REVIEW.md pr.diff
 
-      - name: Спросить DeepSeek
-        if: steps.limit.outputs.skip != 'true'
+      - name: Зарезервировать запуск агента
+        id: reserve
+        if: >-
+          steps.limit.outputs.limit_exhausted != 'true' &&
+          steps.prepare.outcome == 'success'
         run: |
-          python3 - <<'PY'
+          set -euo pipefail
+          echo "limit_exhausted=false" >> "$GITHUB_OUTPUT"
+          echo "reserved=false" >> "$GITHUB_OUTPUT"
+          # Повторная проверка перед резервированием: пока готовились diff и
+          # REVIEW.md, параллельный /deepseek мог занять последний слот.
+          count=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and ((.body // "") | contains("<!-- agent-run -->")))] | length' \
+            | awk '{ total += $1 } END { print total + 0 }')
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -ge "$MAX_AGENT_RUNS_PER_PR" ]; then
+            echo "limit_exhausted=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Лимит запусков агента на PR исчерпан ($count из $MAX_AGENT_RUNS_PER_PR) — модель не вызывается."
+            {
+              echo "### Авторевью пропущено"
+              echo
+              echo "На PR #$PR уже $count запусков агента при пределе $MAX_AGENT_RUNS_PER_PR."
+              echo "Модель не вызывался; подробности — в отдельном комментарии с маркером limit_exhausted."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # Резерв до вызова модели: даже если прогон отменят, упадёт по
+          # тайм-ауту или его перезапустят (Re-run), попытка уже посчитана.
+          body=$(printf '%s\n\nЗапуск агента (%s), коммит `%s`, попытка %s. Лог: %s\n' \
+            '<!-- agent-run -->' "$AGENT_KIND" "$PR_SHA" "${GITHUB_RUN_ATTEMPT:-1}" "$RUN_URL")
+          gh api "repos/$REPO/issues/$PR/comments" -f body="$body" >/dev/null
+          echo "reserved=true" >> "$GITHUB_OUTPUT"
+
+      - name: Спросить DeepSeek
+        id: agent
+        if: steps.reserve.outputs.reserved == 'true'
+        # Шаг короче тайм-аута job: после остановки успевает выполниться шаг с
+        # причиной остановки, а не только аварийное завершение всего job.
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          rm -f agent-reason.txt
+          set +e
+          timeout --signal=TERM --kill-after=30s 540 python3 - <<'PY'
           import json
           import os
+          import socket
           import urllib.error
           import urllib.request
 
@@ -176,6 +226,11 @@ jobs:
           }
 
 
+          def mark_timeout():
+              with open("agent-reason.txt", "w", encoding="utf-8") as marker:
+                  marker.write("timeout")
+
+
           def ask(request_payload):
               request = urllib.request.Request(
                   os.environ["DEEPSEEK_BASE_URL"] + "/v1/chat/completions",
@@ -192,7 +247,15 @@ jobs:
                   detail = error.read().decode("utf-8")[:500]
                   print("::error::DeepSeek HTTP " + str(error.code) + ": " + detail)
                   raise SystemExit(1)
+              except (TimeoutError, socket.timeout) as error:
+                  print("::error::DeepSeek не ответил вовремя: " + str(error))
+                  mark_timeout()
+                  raise SystemExit(1)
               except urllib.error.URLError as error:
+                  if isinstance(error.reason, (TimeoutError, socket.timeout)):
+                      print("::error::DeepSeek не ответил вовремя: " + str(error.reason))
+                      mark_timeout()
+                      raise SystemExit(1)
                   print("::error::DeepSeek недоступен: " + str(error.reason))
                   raise SystemExit(1)
 
@@ -245,10 +308,85 @@ jobs:
           with open("review.md", "w", encoding="utf-8") as handle:
               handle.write(answer + footer)
           PY
+          status=$?
+          set -e
+          echo "timeout=false" >> "$GITHUB_OUTPUT"
+          if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+            echo "timeout=true" >> "$GITHUB_OUTPUT"
+            echo "::error::DeepSeek не уложился в тайм-аут 540 с"
+            exit 1
+          fi
+          if [ "$status" -ne 0 ]; then
+            if [ -f agent-reason.txt ] && [ "$(cat agent-reason.txt)" = "timeout" ]; then
+              echo "timeout=true" >> "$GITHUB_OUTPUT"
+            fi
+            exit "$status"
+          fi
 
       - name: Опубликовать ревью
-        if: steps.limit.outputs.skip != 'true'
+        id: publish
+        if: steps.agent.outcome == 'success'
         run: |
           set -euo pipefail
           test -s review.md
           gh pr review "$PR" --repo "$REPO" --comment --body-file review.md
+
+      - name: Опубликовать limit_exhausted
+        id: limit_notice
+        if: >-
+          always() &&
+          (steps.limit.outputs.limit_exhausted == 'true' ||
+           steps.reserve.outputs.limit_exhausted == 'true')
+        run: |
+          set -euo pipefail
+          count="${{ steps.reserve.outputs.count || steps.limit.outputs.count }}"
+          {
+            echo "<!-- limit_exhausted -->"
+            echo
+            echo "**limit_exhausted**"
+            echo
+            echo "Агент не вызывался: на PR #$PR исчерпан общий лимит запусков агента ($count из $MAX_AGENT_RUNS_PER_PR)."
+            echo
+            echo "SHA: \`$PR_SHA\`"
+            echo
+            echo "Лог прогона: $RUN_URL"
+          } > limit-comment.md
+          gh pr comment "$PR" --repo "$REPO" --body-file limit-comment.md
+
+      - name: Опубликовать причину остановки
+        id: stop_notice
+        if: >-
+          always() &&
+          steps.limit.outputs.limit_exhausted != 'true' &&
+          steps.reserve.outputs.limit_exhausted != 'true' &&
+          (steps.limit.outcome == 'failure' ||
+           steps.prepare.outcome == 'failure' ||
+           steps.reserve.outcome == 'failure' ||
+           steps.agent.outcome == 'failure' ||
+           steps.publish.outcome == 'failure')
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.agent.outputs.timeout }}" = "true" ]; then
+            reason="timeout"
+            text="Тайм-аут: агент не уложился в отведённое время."
+          elif [ "${{ steps.limit.outcome }}" = "failure" ] || \
+               [ "${{ steps.prepare.outcome }}" = "failure" ] || \
+               [ "${{ steps.reserve.outcome }}" = "failure" ]; then
+            reason="setup_failure"
+            text="Сбой подготовки: не удалось подготовить запуск агента."
+          else
+            reason="agent_error"
+            text="Ошибка агента: агент завершился с ошибкой или не дал пригодного ответа."
+          fi
+          {
+            echo "<!-- agent-stop:$reason -->"
+            echo
+            echo "**Остановка: $reason**"
+            echo
+            echo "$text"
+            echo
+            echo "SHA: \`$PR_SHA\`"
+            echo
+            echo "Лог прогона: $RUN_URL"
+          } > stop-comment.md
+          gh pr comment "$PR" --repo "$REPO" --body-file stop-comment.md
