@@ -23,6 +23,15 @@ from .bookings import (
     spans_in_range,
     upcoming_bookings,
 )
+from .day_schedule import (
+    FREE,
+    OCCUPIED,
+    UNAVAILABLE,
+    DayInterval,
+    DayScheduleRow,
+    layout_day,
+    today_schedule,
+)
 from .formats import (
     SLUG_TAKEN_MESSAGE,
     FormatError,
@@ -37,12 +46,17 @@ from .slots import Rule, Slot, SlotOptions, Span, find_free_slots, next_availabl
 from .starts import OTHER_STARTS_SHOWN, nearest_free_starts
 
 __all__ = [
+    "FREE",
+    "OCCUPIED",
     "OTHER_STARTS_SHOWN",
     "SLUG_TAKEN_MESSAGE",
+    "UNAVAILABLE",
     "AvailabilityWindow",
     "BookingError",
     "BookingWindow",
     "BookingWindowError",
+    "DayInterval",
+    "DayScheduleRow",
     "FieldRule",
     "FormatError",
     "FreeMoment",
@@ -63,6 +77,7 @@ __all__ = [
     "get_booking",
     "get_event_type",
     "humanize_errors",
+    "layout_day",
     "list_event_types",
     "load_rules",
     "longest_window_minutes",
@@ -76,6 +91,7 @@ __all__ = [
     "slug_is_taken",
     "spans_in_range",
     "summarize_rules",
+    "today_schedule",
     "upcoming_bookings",
     "update_event_type",
 ]

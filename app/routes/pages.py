@@ -14,6 +14,7 @@ from ..services import (
     load_rules,
     nearest_free_time,
     summarize_rules,
+    today_schedule,
 )
 from ..templating import render
 from ..time_utils import date_local, now_utc
@@ -66,6 +67,7 @@ async def index_page(
         {
             **ctx,
             "nearest_free": await nearest_free_time(session, ctx["event_types"], moment=ctx["now"]),
+            "day_schedule": await today_schedule(session, ctx["event_types"], moment=ctx["now"]),
             "availability_windows": summarize_rules(await load_rules(session)),
         },
     )

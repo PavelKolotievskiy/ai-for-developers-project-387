@@ -42,6 +42,57 @@
     </div>
   </section>
 
+  {% if day_schedule %}
+    <section class="day-schedule">
+      <h2>Свободное время сегодня</h2>
+      <p class="muted">
+        {{ today.strftime("%d.%m.%Y") }}, {{ today | weekday }}, {{ timezone }}
+      </p>
+      {% for row in day_schedule %}
+        <article class="day-format">
+          <h3>{{ row.event_type.label }}</h3>
+          <p class="muted">{{ row.event_type.duration_minutes }} минут разговора</p>
+          {% if row.free %}
+            <div class="day-state day-state-free">
+              <span class="day-state-label">Свободно</span>
+              <span class="day-intervals">
+                {% for interval in row.free %}
+                  <a
+                    class="day-interval"
+                    href="{{ url("calendar") }}?event_type={{ row.event_type.slug }}&date={{ today.isoformat() }}"
+                  >{{ interval.starts_at | local_time }}–{{ interval.ends_at | local_time }}</a>
+                {% endfor %}
+              </span>
+            </div>
+          {% endif %}
+          {% if row.occupied %}
+            <div class="day-state day-state-occupied">
+              <span class="day-state-label">Занято</span>
+              <span class="day-intervals">
+                {% for interval in row.occupied %}
+                  <span class="day-interval">{{ interval.starts_at | local_time }}–{{ interval.ends_at | local_time }}</span>
+                {% endfor %}
+              </span>
+            </div>
+          {% endif %}
+          {% if row.unavailable %}
+            <div class="day-state day-state-unavailable">
+              <span class="day-state-label">Недоступно</span>
+              <span class="day-intervals">
+                {% for interval in row.unavailable %}
+                  <span class="day-interval">{{ interval.starts_at | local_time }}–{{ interval.ends_at | local_time }}</span>
+                {% endfor %}
+              </span>
+            </div>
+          {% endif %}
+          {% if not row.has_free %}
+            <p class="muted">на сегодня свободного времени нет</p>
+          {% endif %}
+        </article>
+      {% endfor %}
+    </section>
+  {% endif %}
+
   <section class="free-time">
     <h2>Ближайшее свободное время</h2>
     {% if nearest_free %}
