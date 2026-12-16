@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.4.0](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Features
+
+* **ci:** дать агенту /deepseek доступ к проекту на раннере ([13cbbc9](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/13cbbc9842907c86e58e790709e1a623414a52ab)), closes [#28](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/28)
+* **ci:** разбирать новые обращения агентом в автотриаже ([deb6f4b](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/deb6f4bc19825689fc54f769864a4d7f7077f396)), closes [#29](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/29)
+* показать свободное и занятое время дня на главной ([4eebb87](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/4eebb872b00f35e950c2c5185b3b944c24a0a0e6))
+* показать свободное и занятое время дня на главной ([a8c0f52](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/a8c0f52fc3ca23b598ca605e05ea2e678b7258b4)), closes [#12](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/12) [#13](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/13) [#14](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/14) [#15](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/15)
+
+
+### Bug Fixes
+
+* не давать свободному промежутку накрывать Запись ([f22c94c](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/f22c94c1b8c9eca458655996af4584fdcb70c8d4)), closes [#14](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/14)
+
+
+### Documentation
+
+* дополнить README описанием сбора данных и ссылкой на прогон ([7ab78b0](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/commit/7ab78b07d421aabae1afe89f9b554c6c65fc1732)), closes [#25](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/issues/25)
+
 ## [0.3.0](https://github.com/PavelKolotievskiy/ai-for-developers-project-387/compare/v0.2.3...v0.3.0) (2026-12-11)
 
 
